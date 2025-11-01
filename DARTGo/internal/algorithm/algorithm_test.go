@@ -3,6 +3,7 @@ package algorithm
 import (
 	"testing"
 	topo "github.com/KirtusLeyba/DART/DARTGo/internal/topology"
+	"fmt"
 )
 
 func nodeInSlice(node topo.Node, nodeSlice []topo.Node) bool{
@@ -72,6 +73,47 @@ func TestBFS(t *testing.T) {
 			}
 		}
 	}
+}
 
+func TestObserveEdges(t *testing.T) {
+	n := topo.NewNetwork()
+	n.AddNode("A")
+	n.AddNode("B")
+	n.AddNode("C")
+	n.AddNode("D")
+	n.AddNode("E")
+
+	n.AddEdge("A", "B")
+	n.AddEdge("A", "C")
+	n.AddEdge("B", "D")
+	n.AddEdge("C", "D")
+	n.AddEdge("D", "E")
+
+	var params ObserveEdgesParams
+	params.Graph = n
+	params.PairChanges = make(map[EdgeKey]int)
+	params.PairSames = make(map[EdgeKey]int)
+	params.PairChanges[*NewEdgeKey("A", "E")] = 2
+	params.PairChanges[*NewEdgeKey("B", "D")] = 1
+	params.PairSames[*NewEdgeKey("A", "D")] = 3
+
+	changeRecords, sameRecords := ObserveEdges(params)
+	if(len(changeRecords) != 5){
+		t.Errorf("expected 5 changeRecords, got %v", len(changeRecords))
+	}
+	if(len(sameRecords) != 5){
+		t.Errorf("expected 5 sameRecords, got %v", len(sameRecords))
+	}
+
+	fmt.Printf("changeRecords:\n")
+	for ek, count := range changeRecords{
+		fmt.Printf("(%v) : %v\n", ek,count)
+	}
+	fmt.Printf("sameRecords:\n")
+	for ek, count := range sameRecords{
+		fmt.Printf("(%v) : %v\n", ek,count)
+	}
 
 }
+
+

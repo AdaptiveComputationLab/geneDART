@@ -27,6 +27,10 @@ func NewEdgeKey(nameA, nameB string) *EdgeKey {
 	}
 }
 
+func (e EdgeKey) String() string {
+	return e.NameA + e.NameB
+}
+
 //useful alias
 type DAG map[topo.Node][]topo.Node
 
@@ -95,11 +99,59 @@ func BFS(graph *topo.Network, source string) (DAG, error) {
 	return dag, nil
 }
 
+func getReachableNodes(dag DAG) []topo.Node{
+	var reachable []topo.Node
+	for node, prevList := range dag{
+		if(len(prevList) != 0){
+			reachable = append(reachable, node)
+		}
+	}
+	return reachable
+}
+
 type ObserveEdgesParams struct{
 	PairChanges, PairSames map[EdgeKey]int
 	Graph *topo.Network
 }
 
-func ObserveEdges(params ObserveEdgesParams) map[EdgeKey]int {
-	return nil
+func traversePaths(tgt, src topo.Node, dag DAG, change, same *map[EdgeKey]int, changeAmt, sameAmt int){
+	//base case
+	if(src.Name == tgt.Name){
+		return
+	}
+
+	//recursive step
+	for _, prev := range dag[tgt]{
+		edgek := NewEdgeKey(tgt.Name, prev.Name)
+		(*change)[*edgek] += changeAmt
+		(*same)[*edgek] += sameAmt
+		traversePaths(prev, src, dag, change, same, changeAmt, sameAmt)
+	}
+}
+
+
+//TODO: Make this parallel
+func ObserveEdges(params ObserveEdgesParams) (map[EdgeKey]int, map[EdgeKey]int) {
+
+	change := make(map[EdgeKey]int)
+	same := make(map[EdgeKey]int)
+
+	//get the BFS DAG for each node
+	for _, source := range params.Graph.Nodes {
+		dag, err := BFS(params.Graph, source.Name)
+		if(err != nil){
+			panic(err)
+		}
+		reachableNodes := getReachableNodes(dag)
+		for _, tgt := range reachableNodes{
+			if(tgt.Name == source.Name){
+				continue
+			}
+			changeAmt := params.PairChanges[*NewEdgeKey(source.Name, tgt.Name)]
+			sameAmt := params.PairSames[*NewEdgeKey(source.Name, tgt.Name)]
+			traversePaths(tgt, source, dag, &change, &same, changeAmt, sameAmt)
+		}
+	}
+
+	return change, same
 }
