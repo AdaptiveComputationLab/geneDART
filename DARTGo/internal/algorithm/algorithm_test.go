@@ -4,6 +4,7 @@ import (
 	"testing"
 	topo "github.com/KirtusLeyba/DART/DARTGo/internal/topology"
 	"fmt"
+	"os"
 )
 
 func nodeInSlice(node topo.Node, nodeSlice []topo.Node) bool{
@@ -113,7 +114,98 @@ func TestObserveEdges(t *testing.T) {
 	for ek, count := range sameRecords{
 		fmt.Printf("(%v) : %v\n", ek,count)
 	}
+}
+
+func TestGetEdgeRecords(t *testing.T){
+	change := make(map[EdgeKey]int)
+	same := make(map[EdgeKey]int)
+	change[*NewEdgeKey("A", "B")] = 1
+	same[*NewEdgeKey("A", "B")] = 1
+
+	change[*NewEdgeKey("B", "C")] = 1
+	same[*NewEdgeKey("B", "C")] = 1
+
+	change[*NewEdgeKey("C", "D")] = 2
+	same[*NewEdgeKey("C", "D")] = 2
+
+	records := GetEdgeRecords(change, same)
+	if len(records) != 2 {
+		t.Errorf("expected 2 unique record keys, got %v", len(records))
+	}
+	if(records[[2]int{1, 2}] != 2){
+		t.Errorf("expected records[[1,2]] == 2, but records[[1,2]] == %v", records[[2]int{1,1}])
+	}
+	if(records[[2]int{2, 4}] != 1){
+		t.Errorf("expected records[[2,4]] == 1, but records[[2,4]] == %v", records[[2]int{2,4}])
+	}
 
 }
 
+func TestWriteEdgeRecords(t *testing.T){
+	tmpfile, err := os.CreateTemp("", "test_edge_records.json")
+	if err != nil {
+		t.Errorf("creating temp edge records file failed with error %v", err)
+	}
+	t.Cleanup(func(){
+		if err := os.Remove(tmpfile.Name()); err != nil {
+			t.Errorf("removing temp file failed with error %v", err)
+		}
+	})
+
+	var recordA [2]int = [2]int{0, 0}
+	var recordB [2]int = [2]int{1, 1}
+	var recordC [2]int = [2]int{100, 26}
+	var records map[[2]int]int = map[[2]int]int{recordA:1000,
+												recordB:10,
+												recordC:5}
+	fmt.Printf("records = %v\n", records)
+	WriteEdgeRecords(records, tmpfile.Name())
+}
+
+
+func TestComputeDeltasFromExpression(t *testing.T){
+	// ComputeDeltasFromExpression(phenoA, phenoB map[topo.Node][]float64, nodes []topo.Node) (map[EdgeKey]float64, error)
+	var nodes []topo.Node
+	nodes = append(nodes, *topo.NewNode("A"))
+	nodes = append(nodes, *topo.NewNode("B"))
+	nodes = append(nodes, *topo.NewNode("C"))
+	nodes = append(nodes, *topo.NewNode("D"))
+
+	var phenoA map[topo.Node][]float64 = make(map[topo.Node][]float64)
+	var phenoB map[topo.Node][]float64 = make(map[topo.Node][]float64)
+
+	phenoA[*topo.NewNode("A")] = make([]float64, 0)
+	phenoA[*topo.NewNode("A")] = append(phenoA[*topo.NewNode("A")], 1.0)
+	phenoA[*topo.NewNode("A")] = append(phenoA[*topo.NewNode("A")], 2.0)
+	phenoA[*topo.NewNode("A")] = append(phenoA[*topo.NewNode("A")], 3.0)
+	phenoB[*topo.NewNode("A")] = make([]float64, 0)
+	phenoB[*topo.NewNode("A")] = append(phenoB[*topo.NewNode("A")], 1.0)
+	phenoB[*topo.NewNode("A")] = append(phenoB[*topo.NewNode("A")], 2.0)
+	phenoB[*topo.NewNode("A")] = append(phenoB[*topo.NewNode("A")], 3.0)
+
+	phenoA[*topo.NewNode("B")] = make([]float64, 0)
+	phenoA[*topo.NewNode("B")] = append(phenoA[*topo.NewNode("B")], 1.0)
+	phenoA[*topo.NewNode("B")] = append(phenoA[*topo.NewNode("B")], 2.0)
+	phenoA[*topo.NewNode("B")] = append(phenoA[*topo.NewNode("B")], 3.0)
+	phenoB[*topo.NewNode("B")] = make([]float64, 0)
+	phenoB[*topo.NewNode("B")] = append(phenoB[*topo.NewNode("B")], 1.0)
+	phenoB[*topo.NewNode("B")] = append(phenoB[*topo.NewNode("B")], 2.0)
+	phenoB[*topo.NewNode("B")] = append(phenoB[*topo.NewNode("B")], 3.0)
+
+	phenoA[*topo.NewNode("C")] = make([]float64, 0)
+	phenoA[*topo.NewNode("C")] = append(phenoA[*topo.NewNode("C")], 1.0)
+	phenoA[*topo.NewNode("C")] = append(phenoA[*topo.NewNode("C")], 2.0)
+	phenoA[*topo.NewNode("C")] = append(phenoA[*topo.NewNode("C")], 3.0)
+	phenoB[*topo.NewNode("C")] = make([]float64, 0)
+	phenoB[*topo.NewNode("C")] = append(phenoB[*topo.NewNode("C")], 2.0)
+	phenoB[*topo.NewNode("C")] = append(phenoB[*topo.NewNode("C")], 4.0)
+	phenoB[*topo.NewNode("C")] = append(phenoB[*topo.NewNode("C")], 6.0)
+
+	result, err := ComputeDeltasFromExpression(phenoA, phenoB, nodes)
+	if(err != nil){
+		t.Errorf("computing deltas from expression resulted in the following error: %v", err)
+	}
+	fmt.Printf("result = %v\n", result)
+
+}
 
