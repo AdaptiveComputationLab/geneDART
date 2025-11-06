@@ -22,8 +22,10 @@ mkdir bin
 WORKING_DIR=`pwd`
 echo "cd $STAN_INSTALL"
 cd $STAN_INSTALL
+
 echo "make $SOURCE_PATH"
 make $SOURCE_PATH
+
 echo "Installing STAN binary to $WORKING_DIR/bin"
 mv $SOURCE_PATH $WORKING_DIR/bin/.
 
