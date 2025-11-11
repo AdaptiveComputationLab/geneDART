@@ -1,7 +1,5 @@
 package algorithm
 
-//TODO: Smarter synchronization
-
 import (
 	"errors"
 	"log"
@@ -148,14 +146,14 @@ func ObserveEdges(params ObserveEdgesParams, verbose bool, maxWorkers int) (map[
 
 	numNodes := len(params.Graph.Nodes)
 	actualWorkers := maxWorkers
-	if(numNodes < actualWorkers){
+	if numNodes < actualWorkers {
 		actualWorkers = numNodes
 	}
 	queue := make(chan int, actualWorkers)
-	task := func(wg *sync.WaitGroup, queue chan int){
+	task := func(wg *sync.WaitGroup, queue chan int) {
 		defer wg.Done()
 		for i := range queue {
-			if verbose && i % 100 == 0 {
+			if verbose && i%100 == 0 {
 				log.Printf("Observing edges progress: %v/%v\n", i, numNodes)
 			}
 			source := params.Graph.Nodes[i]
@@ -187,11 +185,11 @@ func ObserveEdges(params ObserveEdgesParams, verbose bool, maxWorkers int) (map[
 }
 
 func centralityTraverse(tgt,
-						src topo.Node,
-						dag DAG,
-						edgeCount *map[EdgeKey]int,
-						nodeCount *map[topo.Node]int,
-						m, n *sync.Mutex) {
+	src topo.Node,
+	dag DAG,
+	edgeCount *map[EdgeKey]int,
+	nodeCount *map[topo.Node]int,
+	m, n *sync.Mutex) {
 	//add this node (endpoints included) to its path
 	// n.Lock()
 	(*nodeCount)[tgt]++
@@ -226,7 +224,7 @@ func ComputeCentralities(net *topo.Network) (map[topo.Node]float64, map[EdgeKey]
 
 	//get the BFS DAG for each node
 	for _, source := range net.Nodes {
-		task := func(){
+		task := func() {
 			dag, err := BFS(net, source.Name)
 			if err != nil {
 				panic(err)
@@ -246,10 +244,10 @@ func ComputeCentralities(net *topo.Network) (map[topo.Node]float64, map[EdgeKey]
 	}
 	wg.Wait()
 
-	for node, pathCount := range nodeToPathCount{
+	for node, pathCount := range nodeToPathCount {
 		nodeToCentr[node] = float64(pathCount) / float64(totalPaths)
 	}
-	for edgek, pathCount := range edgeToPathCount{
+	for edgek, pathCount := range edgeToPathCount {
 		edgeToCentr[edgek] = float64(pathCount) / float64(totalPaths)
 	}
 	return nodeToCentr, edgeToCentr
@@ -285,67 +283,67 @@ func WriteEdgeRecords(records map[[2]int]int, fname string) error {
 
 	//write the node positions to a json file to use with STAN
 	fp, err := os.Create(fname)
-	if(err != nil){
+	if err != nil {
 		return err
 	}
 	defer fp.Close()
 
 	_, err = fp.WriteString("{\"c\": " + strconv.FormatInt(int64(len(recordSlice)), 10))
-	if(err != nil){
+	if err != nil {
 		return err
 	}
 	_, err = fp.WriteString(", \"X\": [")
-	if(err != nil){
+	if err != nil {
 		return err
 	}
 	fp.Sync()
 	for i, record := range recordSlice {
 		_, err = fp.WriteString(strconv.FormatInt(int64(record[0]), 10))
-		if(err != nil){
+		if err != nil {
 			return err
 		}
 		if i < len(recordSlice)-1 {
 			_, err = fp.WriteString(",")
-			if(err != nil){
+			if err != nil {
 				return err
 			}
 		} else {
 			_, err = fp.WriteString("], \"N\" : [")
-			if(err != nil){
+			if err != nil {
 				return err
 			}
 		}
 	}
 	for i, record := range recordSlice {
 		_, err = fp.WriteString(strconv.FormatInt(int64(record[0]+record[1]), 10))
-		if(err != nil){
+		if err != nil {
 			return err
 		}
 		if i < len(recordSlice)-1 {
 			_, err = fp.WriteString(",")
-			if(err != nil){
+			if err != nil {
 				return err
 			}
 		} else {
 			_, err = fp.WriteString("], \"Y\" : [")
-			if(err != nil){
+			if err != nil {
 				return err
 			}
 		}
 	}
 	for i, record := range recordSlice {
 		_, err = fp.WriteString(strconv.FormatInt(int64(records[record]), 10))
-		if(err != nil){
+		if err != nil {
 			return err
 		}
 		if i < len(recordSlice)-1 {
 			_, err = fp.WriteString(",")
-			if(err != nil){
+			if err != nil {
 				return err
 			}
 		} else {
 			_, err = fp.WriteString("]}")
-			if(err != nil){
+			if err != nil {
 				return err
 			}
 		}
@@ -353,44 +351,43 @@ func WriteEdgeRecords(records map[[2]int]int, fname string) error {
 	return nil
 }
 
-
-func sliceMean(vec []float64) (float64, error){
-	if(len(vec) == 0){
+func sliceMean(vec []float64) (float64, error) {
+	if len(vec) == 0 {
 		return 0.0, errors.New("tried to get the mean of a lenth 0 slice")
 	}
 	total := 0.0
-	for _, val := range vec{
+	for _, val := range vec {
 		total += val
 	}
-	return total/float64(len(vec)), nil
+	return total / float64(len(vec)), nil
 }
 
 func ComputeDeltasFromExpression(phenoA, phenoB map[topo.Node][]float64,
-								 nodes []topo.Node,
-								 verbose bool, maxWorkers int) (error, map[EdgeKey]float64) {
+	nodes []topo.Node,
+	verbose bool, maxWorkers int) (error, map[EdgeKey]float64) {
 	var wg sync.WaitGroup
 	// var m sync.Mutex
 
 	alen := len(phenoA)
-	if(len(phenoB) != alen){
+	if len(phenoB) != alen {
 		return errors.New("phenoA and phenoB maps must have matching numbers of nodes"), nil
 	}
 	var deltas map[EdgeKey]float64 = make(map[EdgeKey]float64)
 
 	numNodes := len(nodes)
 	actualWorkers := maxWorkers
-	if(numNodes < actualWorkers){
+	if numNodes < actualWorkers {
 		actualWorkers = numNodes
 	}
 
 	queue := make(chan int, actualWorkers)
-	task := func(wg *sync.WaitGroup, queue chan int){
+	task := func(wg *sync.WaitGroup, queue chan int) {
 		defer wg.Done()
 		for i := range queue {
-			if verbose && i % 100 == 0 {
+			if verbose && i%100 == 0 {
 				log.Printf("Computing Deltas Progress: %v/%v\n", i, numNodes)
 			}
-			for j := i+1; j < numNodes; j++{
+			for j := i + 1; j < numNodes; j++ {
 
 				nodeI := nodes[i]
 				nodeJ := nodes[j]
@@ -398,24 +395,24 @@ func ComputeDeltasFromExpression(phenoA, phenoB map[topo.Node][]float64,
 				//skip nodes we have no expression for
 				_, exI := phenoA[nodeI]
 				_, exJ := phenoA[nodeJ]
-				if !exI || !exJ{
+				if !exI || !exJ {
 					continue
 				}
 
 				aMeanI, err := sliceMean(phenoA[nodeI])
-				if(err != nil){
+				if err != nil {
 					panic(err)
 				}
 				aMeanJ, err := sliceMean(phenoA[nodeJ])
-				if(err != nil){
+				if err != nil {
 					panic(err)
 				}
 				bMeanI, err := sliceMean(phenoB[nodeI])
-				if(err != nil){
+				if err != nil {
 					panic(err)
 				}
 				bMeanJ, err := sliceMean(phenoB[nodeJ])
-				if(err != nil){
+				if err != nil {
 					panic(err)
 				}
 
