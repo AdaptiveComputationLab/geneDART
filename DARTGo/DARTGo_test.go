@@ -31,3 +31,15 @@ func TestReadPhenoFile(t *testing.T) {
 	fmt.Printf("phenoAnames = \n%v\n", phenoAnames)
 	fmt.Printf("phenoBnames = \n%v\n", phenoBnames)
 }
+
+func TestReadGraphCSV(t *testing.T) {
+	testInputPath, exists := os.LookupEnv("TEST_INPUT_GRAPH")
+	if !exists {
+		t.Errorf("to test DARTGo, please set the env var: TEST_INPUT_GRAPH to an input graph file")
+	}
+	err, net := ReadGraphCSV(testInputPath)
+	if err != nil {
+		t.Errorf("reading graph csv resulted in the error: %v", err)
+	}
+	fmt.Printf("test graph has %v nodes and %v edges\n", net.GetNodeCount(), net.GetEdgeCount())
+}

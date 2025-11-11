@@ -1,5 +1,7 @@
 package algorithm
 
+//TODO: Smarter synchronization
+
 import (
 	"errors"
 	"log"
