@@ -129,10 +129,10 @@ func traversePaths(tgt, src topo.Node, dag DAG, change, same *map[EdgeKey]int, c
 	//recursive step
 	for _, prev := range dag[tgt] {
 		edgek := NewEdgeKey(tgt.Name, prev.Name)
-		m.Lock()
+		// m.Lock()
 		(*change)[*edgek] += changeAmt
 		(*same)[*edgek] += sameAmt
-		m.Unlock()
+		// m.Unlock()
 		traversePaths(prev, src, dag, change, same, changeAmt, sameAmt, m)
 	}
 }
@@ -191,9 +191,9 @@ func centralityTraverse(tgt,
 						nodeCount *map[topo.Node]int,
 						m, n *sync.Mutex) {
 	//add this node (endpoints included) to its path
-	n.Lock()
+	// n.Lock()
 	(*nodeCount)[tgt]++
-	n.Unlock()
+	// n.Unlock()
 
 	//base case
 	if src.Name == tgt.Name {
@@ -203,9 +203,9 @@ func centralityTraverse(tgt,
 	//recursive step
 	for _, prev := range dag[tgt] {
 		edgek := NewEdgeKey(tgt.Name, prev.Name)
-		m.Lock()
+		// m.Lock()
 		(*edgeCount)[*edgek]++
-		m.Unlock()
+		// m.Unlock()
 		centralityTraverse(prev, src, dag, edgeCount, nodeCount, m, n)
 	}
 }
@@ -214,7 +214,7 @@ func ComputeCentralities(net *topo.Network) (map[topo.Node]float64, map[EdgeKey]
 	var wg sync.WaitGroup
 	var m sync.Mutex
 	var n sync.Mutex
-	var p sync.Mutex
+	// var p sync.Mutex
 	edgeToPathCount := make(map[EdgeKey]int)
 	nodeToPathCount := make(map[topo.Node]int)
 	edgeToCentr := make(map[EdgeKey]float64)
@@ -235,9 +235,9 @@ func ComputeCentralities(net *topo.Network) (map[topo.Node]float64, map[EdgeKey]
 					continue
 				}
 				centralityTraverse(tgt, source, dag, &edgeToPathCount, &nodeToPathCount, &m, &n)
-				p.Lock()
+				// p.Lock()
 				totalPaths++
-				p.Unlock()
+				// p.Unlock()
 			}
 		}
 		wg.Go(task)
@@ -255,16 +255,16 @@ func ComputeCentralities(net *topo.Network) (map[topo.Node]float64, map[EdgeKey]
 
 func GetEdgeRecords(change, same map[EdgeKey]int) map[[2]int]int {
 	var wg sync.WaitGroup
-	var m sync.Mutex
+	// var m sync.Mutex
 
 	records := make(map[[2]int]int)
 
 	for edgek := range change {
 		task := func() {
 			var r [2]int = [2]int{change[edgek], change[edgek] + same[edgek]}
-			m.Lock()
+			// m.Lock()
 			records[r]++
-			m.Unlock()
+			// m.Unlock()
 		}
 		wg.Go(task)
 	}
@@ -367,7 +367,7 @@ func ComputeDeltasFromExpression(phenoA, phenoB map[topo.Node][]float64,
 								 nodes []topo.Node,
 								 verbose bool, maxWorkers int) (error, map[EdgeKey]float64) {
 	var wg sync.WaitGroup
-	var m sync.Mutex
+	// var m sync.Mutex
 
 	alen := len(phenoA)
 	if(len(phenoB) != alen){
@@ -420,9 +420,9 @@ func ComputeDeltasFromExpression(phenoA, phenoB map[topo.Node][]float64,
 				var cA float64 = aMeanI - aMeanJ
 				var cB float64 = bMeanI - bMeanJ
 				var delta float64 = math.Abs(cA - cB)
-				m.Lock()
+				// m.Lock()
 				deltas[*NewEdgeKey(nodeI.Name, nodeJ.Name)] = delta
-				m.Unlock()
+				// m.Unlock()
 			}
 		}
 	}
