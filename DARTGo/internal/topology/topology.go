@@ -20,6 +20,7 @@ type Network struct {
 	Adj     map[Node]SetOfNodes
 	NodeSet SetOfNodes
 	NameToNodeAddr map[string]*Node
+	EdgeCount int
 }
 
 func NewNetwork() *Network {
@@ -70,6 +71,7 @@ func (n *Network) AddEdge(nameA string, nameB string) error {
 	nodeB := n.NameToNodeAddr[nameB]
 	n.Adj[*nodeA][*nodeB] = struct{}{}
 	n.Adj[*nodeB][*nodeA] = struct{}{}
+	n.EdgeCount++
 	return nil
 }
 
@@ -87,6 +89,13 @@ func (n *Network) HasEdge(nameA, nameB string) bool {
 	return false
 }
 
+func (n *Network) GetNodeCount() int {
+	return len(n.Nodes)
+}
+
+func (n *Network) GetEdgeCount() int {
+	return n.EdgeCount
+}
 
 
 

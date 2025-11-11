@@ -2,7 +2,6 @@ package sampling
 
 import (
 	"fmt"
-	"log"
 	"os/exec"
 	"strings"
 )
@@ -24,7 +23,5 @@ func RunSampling(samplerPath, inputPath, outputPath string,
 	if err != nil {
 		return err
 	}
-	log.Printf("sampler Output:\n%v\n", out.String())
-
 	return nil
 }
