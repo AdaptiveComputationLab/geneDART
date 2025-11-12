@@ -2,11 +2,11 @@ package main
 
 import (
 	"encoding/csv"
+	"flag"
+	dg "github.com/KirtusLeyba/DART/DARTGo"
 	"log"
 	"os"
 	"strconv"
-	"flag"
-	dg "github.com/KirtusLeyba/DART/DARTGo"
 )
 
 func checkErr(err *error) {
@@ -22,46 +22,46 @@ type options struct {
 	SamplerPath,
 	EdgeOutputFileName,
 	NodeOutputFileName string
-	Tau float64
+	Tau                                         float64
 	SamplerThreads, SamplerChains, BayesSamples int
 }
 
 func checkFile(fname string) bool {
-	if _, err := os.Stat(fname); err == nil{
+	if _, err := os.Stat(fname); err == nil {
 		return true
 	}
 	return false
 }
 
-func checkOptions(opt *options){
-	if !checkFile(opt.ExpressionFileName){
+func checkOptions(opt *options) {
+	if !checkFile(opt.ExpressionFileName) {
 		log.Fatalf("bad path to expression file\n")
 	}
-	if !checkFile(opt.PhenoFileName){
+	if !checkFile(opt.PhenoFileName) {
 		log.Fatalf("bad path to pheno file\n")
 	}
-	if !checkFile(opt.GraphFileName){
+	if !checkFile(opt.GraphFileName) {
 		log.Fatalf("bad path to network file\n")
 	}
-	if !checkFile(opt.SamplerPath){
+	if !checkFile(opt.SamplerPath) {
 		log.Fatalf("bad path to sampler binary\n")
 	}
-	if len(opt.EdgeOutputFileName) == 0{
+	if len(opt.EdgeOutputFileName) == 0 {
 		log.Fatalf("please provide edge output file path\n")
 	}
-	if len(opt.EdgeOutputFileName) == 0{
+	if len(opt.EdgeOutputFileName) == 0 {
 		log.Fatalf("please provide node output file path\n")
 	}
-	if (opt.Tau <= 0.0){
+	if opt.Tau <= 0.0 {
 		log.Fatalf("tau must be non-zero and positive\n")
 	}
-	if(opt.SamplerThreads <= 0){
+	if opt.SamplerThreads <= 0 {
 		log.Fatalf("sampler threads must be non-zero and positive")
 	}
-	if(opt.SamplerChains <= 0){
+	if opt.SamplerChains <= 0 {
 		log.Fatalf("sampler chains must be non-zero and positive")
 	}
-	if(opt.BayesSamples <= 0){
+	if opt.BayesSamples <= 0 {
 		log.Fatalf("bayes samples must be non-zero and positive")
 	}
 }
@@ -94,12 +94,12 @@ func main() {
 
 	//compute deltas
 	log.Printf("Computing deltas\n")
-	err, deltas := dg.ComputeDeltas(phenoAnames, phenoBnames, exprData, net, opt.SamplerThreads)
+	err, deltas := dg.ComputeDeltas(phenoAnames, phenoBnames, exprData, net)
 	checkErr(&err)
 
 	//observe edges
 	log.Printf("Observing edges\n")
-	edgeRecords, changeCounts, sameCounts := dg.ObserveEdgeCounts(deltas, opt.Tau, net, opt.SamplerThreads)
+	edgeRecords, changeCounts, sameCounts := dg.ObserveEdgeCounts(deltas, opt.Tau, net)
 	dg.SaveRecords(edgeRecords, "tempRecords.json")
 
 	//sample
@@ -125,10 +125,10 @@ func main() {
 	var records [][]string = [][]string{
 		{"nodeA", "nodeB", "edgeQ", "edgeCentrality"},
 	}
-	for edgek := range scores.EdgeQs{
-		q := strconv.FormatFloat(scores.EdgeQs[edgek], 'f', -1, 64)
-		centr := strconv.FormatFloat(scores.EdgeCentrs[edgek], 'f', -1, 64)
-		records = append(records, []string{ edgek.NodeAName, edgek.NodeBName, q, centr})
+	for edgek := range scores.EdgeQs {
+		q := strconv.FormatFloat(scores.EdgeQs[edgek], 'f', 15, 64)
+		centr := strconv.FormatFloat(scores.EdgeCentrs[edgek], 'f', 15, 64)
+		records = append(records, []string{edgek.NodeAName, edgek.NodeBName, q, centr})
 	}
 	fp, err := os.Create(opt.EdgeOutputFileName)
 	checkErr(&err)
@@ -140,9 +140,9 @@ func main() {
 	records = [][]string{
 		{"node", "nodeQ", "nodeCentrality"},
 	}
-	for node := range scores.NodeQs{
-		q := strconv.FormatFloat(scores.NodeQs[node], 'f', -1, 64)
-		centr := strconv.FormatFloat(scores.NodeCentrs[node], 'f', -1, 64)
+	for node := range scores.NodeQs {
+		q := strconv.FormatFloat(scores.NodeQs[node], 'f', 15, 64)
+		centr := strconv.FormatFloat(scores.NodeCentrs[node], 'f', 15, 64)
 		records = append(records, []string{node, q, centr})
 	}
 	fp, err = os.Create(opt.NodeOutputFileName)
@@ -151,5 +151,4 @@ func main() {
 	w = csv.NewWriter(fp)
 	err = w.WriteAll(records)
 	checkErr(&err)
-
 }

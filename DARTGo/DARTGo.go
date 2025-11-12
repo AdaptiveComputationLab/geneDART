@@ -173,7 +173,7 @@ func ReadGraphCSV(fname string) (error, *DARTNet) {
 
 func ComputeDeltas(phenoAnames, phenoBnames []string,
 	exprData ExprData,
-	net *DARTNet, maxWorkers int) (error, DeltaMap) {
+	net *DARTNet) (error, DeltaMap) {
 	var phenoAvecs map[topo.Node][]float64 = make(map[topo.Node][]float64)
 	var phenoBvecs map[topo.Node][]float64 = make(map[topo.Node][]float64)
 
@@ -185,10 +185,10 @@ func ComputeDeltas(phenoAnames, phenoBnames []string,
 			phenoBvecs[node] = append(phenoBvecs[node], exprTable[phenoBname])
 		}
 	}
-	return alg.ComputeDeltasFromExpression(phenoAvecs, phenoBvecs, net.Nodes, true, maxWorkers)
+	return alg.ComputeDeltasFromExpression(phenoAvecs, phenoBvecs, net.Nodes, true)
 }
 
-func ObserveEdgeCounts(deltas DeltaMap, tau float64, net *DARTNet, maxWorkers int) (map[[2]int]int, EdgeCountMap, EdgeCountMap) {
+func ObserveEdgeCounts(deltas DeltaMap, tau float64, net *DARTNet) (map[[2]int]int, EdgeCountMap, EdgeCountMap) {
 	var pairChanges map[alg.EdgeKey]int = make(map[alg.EdgeKey]int)
 	var pairSames map[alg.EdgeKey]int = make(map[alg.EdgeKey]int)
 	for edgek, delta := range deltas {
@@ -205,7 +205,7 @@ func ObserveEdgeCounts(deltas DeltaMap, tau float64, net *DARTNet, maxWorkers in
 		Graph:       net,
 	}
 
-	changeCounts, sameCounts := alg.ObserveEdges(params, true, maxWorkers)
+	changeCounts, sameCounts := alg.ObserveEdges(params, true)
 	edgeRecords := alg.GetEdgeRecords(changeCounts, sameCounts)
 	return edgeRecords, changeCounts, sameCounts
 }
