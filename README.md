@@ -21,7 +21,7 @@ make tests
 ```
 
 ## C++ implementation
-The C++ implementation of DART can be found in the 'DARTcxx' directory of this repo.
+The C++ implementation of DART can be found in the `DARTcxx` directory of this repo.
 
 ### Building the C++ implementation
 The DART build system is cmake. We recommend building in a new build directory:
