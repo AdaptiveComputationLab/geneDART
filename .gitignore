@@ -1,0 +1,12 @@
+### LSP stuff
+.clangd
+compile_commands.json
+
+### artifact dirs
+DARTcxx/build/
+DARTcxx/bin/
+DARTGo/bin/
+STAN/bin/
+
+### cmake artifacnts
+.cache

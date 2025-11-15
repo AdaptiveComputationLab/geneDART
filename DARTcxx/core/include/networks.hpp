@@ -1,0 +1,57 @@
+#pragma once
+#include <vector>
+#include <string>
+#include <unordered_map>
+#include <unordered_set>
+
+namespace DART {
+    struct Edge {
+        std::string NodeA;
+        std::string NodeB;
+        int idxA;
+        int idxB;
+        bool operator==(const Edge& other) const{
+            return((NodeA == other.NodeA && NodeB == other.NodeB));
+        }
+        Edge(std::string n1, std::string n2){
+            if(n1 < n2){
+                NodeA = n1;
+                NodeB = n2;
+            } else {
+                NodeA = n2;
+                NodeB = n1;
+            }
+        }
+    };
+
+    typedef std::unordered_set<std::string> NodeSet;
+    typedef std::unordered_map<std::string, NodeSet> AdjMap;
+
+    class Network {
+        public:
+            void Clear();
+            bool HasNode(const std::string& NodeName);
+            bool HasEdge(const std::string& NodeAName,
+                         const std::string& NodeBName);
+            void AddNode(const std::string& NodeName);
+            void AddEdge(const std::string& NodeAName,
+                         const std::string& NodeBName);
+            const std::vector<std::string>& GetNodeVector();
+            const NodeSet& GetNeighbors(const std::string& NodeName);
+        private:
+            NodeSet m_Nodes;
+            std::vector<std::string> m_NodeVector;
+            AdjMap m_Adjacencies;
+    };
+
+}
+
+//std specialization hash functions
+template<>
+struct std::hash<DART::Edge> {
+    std::size_t operator()(const DART::Edge& e) const{
+        std::size_t hA = std::hash<std::string>()(e.NodeA);
+        std::size_t hB = std::hash<std::string>()(e.NodeB);
+        return hA ^ (hB << 1);
+    }
+};

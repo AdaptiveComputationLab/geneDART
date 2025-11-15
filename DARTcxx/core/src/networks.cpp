@@ -1,0 +1,75 @@
+#include "networks.hpp"
+#include <cassert>
+#include <stdexcept>
+
+bool NodeSetContains(const DART::NodeSet& NSet, const std::string& NodeName){
+    return (NSet.find(NodeName) != NSet.end());
+}
+
+void DART::Network::Clear(){
+    //clear the network data, which also
+    //calls the destructors for the data objects
+    //which in this case is just the sets for neighbor sets
+    m_Nodes.clear();
+    m_NodeVector.clear();
+    m_Adjacencies.clear();
+}
+
+bool DART::Network::HasNode(const std::string& NodeName){
+    if( m_Nodes.find(NodeName) != m_Nodes.end()){
+        return true;
+    }
+    return false;
+}
+
+bool DART::Network::HasEdge(const std::string& NodeAName,
+                            const std::string& NodeBName){
+    if(!HasNode(NodeAName) || !HasNode(NodeBName)){
+        return false;
+    }
+
+    //The network class represents an undirected network,
+    //so we should never reach this point if node A is a neighbor of node B
+    //but node B is not a neighbor of node A
+    assert(NodeSetContains(GetNeighbors(NodeAName), NodeBName) ==
+            NodeSetContains(GetNeighbors(NodeBName), NodeAName));
+
+    DART::NodeSet Neighbors = GetNeighbors(NodeAName);
+    if(!NodeSetContains(Neighbors, NodeBName)){
+        return false;
+    }
+    return true;
+}
+
+void DART::Network::AddNode(const std::string& NodeName){
+    if(HasNode(NodeName)){
+        throw std::invalid_argument("tried to add duplicate node");
+    }
+    m_Nodes.insert(NodeName);
+    m_NodeVector.push_back(NodeName);
+    m_Adjacencies[NodeName] = DART::NodeSet{};
+}
+
+void DART::Network::AddEdge(const std::string& NodeAName,
+                            const std::string& NodeBName){
+    if(!HasNode(NodeAName) || !HasNode(NodeBName)){
+        throw std::invalid_argument("tried to add an edge between nonexistent nodes");
+    }
+    if(HasEdge(NodeAName, NodeBName)){
+        throw std::invalid_argument("tried to add duplicate edge");
+    }
+
+    m_Adjacencies[NodeAName].insert(NodeBName);
+    m_Adjacencies[NodeBName].insert(NodeAName);
+}
+
+const std::vector<std::string>& DART::Network::GetNodeVector(){
+    return m_NodeVector;
+}
+
+const DART::NodeSet& DART::Network::GetNeighbors(const std::string& NodeName){
+    if(!HasNode(NodeName)){
+        throw std::invalid_argument("tried to get neighbors for a nonexistent node");
+    }
+    return m_Adjacencies.at(NodeName);
+}

@@ -1,0 +1,73 @@
+import argparse
+import subprocess
+from pathlib import Path
+import shutil
+import os
+
+def InfoMsg(Msg : str):
+    print("[INFO]: {}".format(Msg))
+
+def MakeAndResetDir(DirPath):
+    os.system(f"rm -rf {DirPath.absolute()}/*")
+    DirPath.mkdir(parents=True, exist_ok=True)
+
+def main():
+    InfoMsg("starting DARTcxx build process")
+    Parser = argparse.ArgumentParser(prog = "build_script",
+                                     description = "builds binaries for DARTcxx")
+    Parser.add_argument("SourceDir", type = str,
+                        help="the root of the DARTcxx source" + 
+                        "directory (likely <path-to-DART>/DART/DARTcxx)")
+    Parser.add_argument("-C", "--CC",
+                        type = str,
+                        help = "the C++ compiler to use in the build." +
+                               "It should be the compiler used to compile UPC++.",
+                        default="/usr/bin/g++")
+    Parser.add_argument("-T", "--RunTests", action="store_true",
+                        help="if this flag is provided, the build script will run compiled tests.")
+    Parser.add_argument("-D", "--Debug", action="store_true",
+                        help="if this flag is provided, the build script will build in debug mode.")
+    Args = Parser.parse_args()
+
+    SourceDir = Path(Args.SourceDir)
+    BuildPath = Path("./build/")
+    BinPath = Path("./bin/")
+    CCPath = Path(Args.CC)
+
+    InfoMsg("setting up build directory at ./build")
+    MakeAndResetDir(BuildPath)
+
+    InfoMsg("invoking cmake")
+
+    CMakeCMD = ["cmake",
+                 SourceDir.absolute(),
+                 f"-DCMAKE_CXX_COMPILER={CCPath.absolute()}"]
+    if Args.Debug:
+        CMakeCMD.append("-DCMAKE_BUILD_TYPE=Debug")
+
+    subprocess.run(CMakeCMD,
+                   cwd = BuildPath.absolute())
+    
+    InfoMsg("building")
+    subprocess.run(["cmake", "--build", "."],
+                   cwd = BuildPath.absolute())
+
+    InfoMsg("installing binaries to bin dir")
+    MakeAndResetDir(BinPath)
+
+    Targets = ["app/src/geneDART",
+               "test/src/testParallel",
+               "test/src/testNetworks"]
+    for Tgt in Targets:
+        BinName = Tgt.split("/")[-1]
+        shutil.move(f"{BuildPath.absolute()}/{Tgt}", f"{BinPath.absolute()}/{BinName}")
+
+    if(Args.RunTests):
+        InfoMsg("running DARTcxx tests")
+        for Tgt in Targets:
+            BinName = Tgt.split("/")[-1]
+            if "test" in BinName:
+                subprocess.run([f"{BinPath.absolute()}/{BinName}"])
+
+if __name__ == "__main__":
+    main()
