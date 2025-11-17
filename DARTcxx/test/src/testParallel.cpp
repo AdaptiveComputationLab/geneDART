@@ -3,6 +3,8 @@
 #include <iostream>
 #include <stdexcept>
 #include <string>
+#include <upcxx/backend_fwd.hpp>
+#include <upcxx/upcxx.hpp>
 
 bool TestCoord2D(){
 
@@ -71,10 +73,136 @@ bool TestVectorMean(){
     return true;
 }
 
+bool TestAsyncMap(){
+    AsyncMap<std::string, int> StringCounts;
+    upcxx::intrank_t Me = upcxx::rank_me();
+    switch (Me) {
+        case 0:
+            StringCounts.Insert("A", 1).wait();
+            break;
+        case 1:
+            StringCounts.Insert("B", 2).wait();
+            break;
+        case 2:
+            StringCounts.Insert("C", 3).wait();
+            break;
+        case 3:
+            StringCounts.Insert("D", 4).wait();
+            break;
+        default:
+            break;
+    }
+    upcxx::barrier();
+    if(Me == 0){
+        auto ACount = StringCounts.At("A").wait();
+        auto BCount = StringCounts.At("B").wait();
+        auto CCount = StringCounts.At("C").wait();
+        auto DCount = StringCounts.At("D").wait();
+        if(ACount != 1){
+            LogMsg("expected StringCounts.At(\"A\") to be 1, but got " +
+                    std::to_string(ACount));
+            return false;
+        }
+        if(BCount != 2){
+            LogMsg("expected StringCounts.At(\"B\") to be 2, but got " +
+                    std::to_string(BCount));
+            return false;
+        }
+        if(CCount != 3){
+            LogMsg("expected StringCounts.At(\"C\") to be 3, but got " +
+                    std::to_string(CCount));
+            return false;
+        }
+        if(DCount != 4){
+            LogMsg("expected StringCounts.At(\"D\") to be 4, but got " +
+                    std::to_string(DCount));
+            return false;
+        }
+    }
+    //NOTE: this syncs, but also lets ranks do user-level progress
+    upcxx::barrier();
+
+    if(Me == 1){
+        StringCounts.Inc("C", 1).wait();
+        StringCounts.Inc("D", 5).wait();
+    }
+    upcxx::barrier();
+    if(Me == 0){
+        auto CCount = StringCounts.At("C").wait();
+        auto DCount = StringCounts.At("D").wait();
+        if(CCount != 4){
+            LogMsg("expected StringCounts.At(\"C\") to be 4, but got " +
+                    std::to_string(CCount));
+            return false;
+        }
+        if(DCount != 9){
+            LogMsg("expected StringCounts.At(\"D\") to be 9, but got " +
+                    std::to_string(DCount));
+            return false;
+        }
+    }
+    upcxx::barrier();
+    return true;
+}
+
+bool TestAsyncTaskQueue(){
+    upcxx::intrank_t Master = 0;
+    upcxx::intrank_t Me = upcxx::rank_me();
+    size_t TaskCount = 5;
+    AsyncTaskQueue Tasks(Master, TaskCount);
+    AsyncMap<size_t, int> TaskCounts;
+
+    while(true){
+        size_t MyTask = Tasks.RequestNext().wait();
+        if(MyTask >= TaskCount) break;
+        LogMsg("Rank " + std::to_string(Me) +
+                " working on task " + std::to_string(MyTask));
+        TaskCounts.Insert(MyTask, 1);
+        upcxx::progress();
+    }
+
+    if(Me == 0){
+        for(size_t TaskIdx = 0; TaskIdx < TaskCount; TaskIdx++){
+            if(TaskCounts.At(TaskIdx).wait() != 1){
+                LogMsg("task " + std::to_string(TaskIdx) + " was not completed");
+                return false;
+            }
+        }
+    }
+
+    upcxx::barrier();
+    return true;
+}
+
 int main(int argc, char** argv){
-    auto Result = TestCoord2D();
-    std::cout << "TestCoord2D() Result = " << ResultString(Result) << std::endl;
-    Result = TestVectorMean();
-    std::cout << "TestVectorMean() Result = " << ResultString(Result) << std::endl;
+    upcxx::init();
+    bool Result;
+    
+    //serial tests
+    if(upcxx::rank_me() == 0){
+        ReportResult(TestCoord2D(), "TestCoord2D()");
+        ReportResult(TestVectorMean(), "TestVectorMean()");
+    }
+    upcxx::barrier();
+    //parallel tests
+    Result = TestAsyncMap();
+    //Intentionally printing results in rank order for test readability
+    for(upcxx::intrank_t RankIdx = 0; RankIdx < upcxx::rank_n(); RankIdx++){
+        if(RankIdx == upcxx::rank_me()){
+            ReportResult(Result, "TestAsyncMap()_" + std::to_string(RankIdx));
+        }
+        upcxx::barrier();
+    }
+
+    upcxx::barrier();
+    Result = TestAsyncTaskQueue();
+    for(upcxx::intrank_t RankIdx = 0; RankIdx < upcxx::rank_n(); RankIdx++){
+        if(RankIdx == upcxx::rank_me()){
+            ReportResult(Result, "TestAsyncTaskQueue()_" + std::to_string(RankIdx));
+        }
+        upcxx::barrier();
+    }
+
+    upcxx::finalize();
     return 0;
 }

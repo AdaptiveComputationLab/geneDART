@@ -58,16 +58,22 @@ def main():
     Targets = ["app/src/geneDART",
                "test/src/testParallel",
                "test/src/testNetworks"]
+    Parallel = [True, True, False]
     for Tgt in Targets:
         BinName = Tgt.split("/")[-1]
         shutil.move(f"{BuildPath.absolute()}/{Tgt}", f"{BinPath.absolute()}/{BinName}")
 
     if(Args.RunTests):
         InfoMsg("running DARTcxx tests")
-        for Tgt in Targets:
+        for TgtIdx in range(len(Targets)):
+            Tgt = Targets[TgtIdx]
+            Par = Parallel[TgtIdx]
             BinName = Tgt.split("/")[-1]
             if "test" in BinName:
-                subprocess.run([f"{BinPath.absolute()}/{BinName}"])
+                if Par:
+                    subprocess.run(["upcxx-run", "-n", "4", f"{BinPath.absolute()}/{BinName}"])
+                else:
+                    subprocess.run([f"{BinPath.absolute()}/{BinName}"])
 
 if __name__ == "__main__":
     main()

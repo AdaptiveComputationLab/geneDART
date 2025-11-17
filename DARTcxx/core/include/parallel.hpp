@@ -5,11 +5,16 @@
  */
 
 #pragma once
+#include <functional>
+#include <upcxx/allocate.hpp>
+#include <upcxx/backend_fwd.hpp>
+#include <upcxx/upcxx.hpp>
 #include <numeric>
 #include <stdexcept>
 #include <upcxx/upcxx.hpp>
 #include <cmath>
 #include <vector>
+#include <type_traits>
 
 /**
  * Helpful utility functions for interacting with the upper
@@ -58,3 +63,80 @@ int inline ToIdx(int N, Coord2D XY){
 double inline VectorMean(const std::vector<double>& A){
     return std::accumulate(A.begin(), A.end(), 0.0) / static_cast<double>(A.size());
 }
+
+template <typename K, typename V>
+using DistObjMap = upcxx::dist_object<std::unordered_map<K, V>>;
+
+template <typename K, typename V>
+class AsyncMap {
+    private:
+        DistObjMap<K,V> m_DistMap;
+        int KeyToRank(const K& Key){
+            return std::hash<K>{}(Key) % upcxx::rank_n();
+        }
+    public:
+        AsyncMap() :
+            m_DistMap({}) {}
+        
+        upcxx::future<> Insert(const K& Key, const V& Value){
+            int TargetRank = KeyToRank(Key);
+            auto Work = [](DistObjMap<K, V>& r_Map, const K& r_Key, const V& r_Value){
+                r_Map->insert({r_Key, r_Value});
+            };
+            auto Future = upcxx::rpc(TargetRank, Work, m_DistMap, Key, Value);
+            return Future;
+        }
+
+        upcxx::future<V> At(const K& Key){
+            int TargetRank = KeyToRank(Key);
+            auto Work = [](DistObjMap<K, V>& r_Map, const K& r_Key) -> V {
+                return r_Map->at(r_Key);
+            };
+            auto Future = upcxx::rpc(TargetRank, Work, m_DistMap, Key);
+            return Future;
+        }
+
+        upcxx::future<> Inc(const K& Key, const V& IncValue){
+
+            if(!std::is_arithmetic_v<V>){
+                throw std::invalid_argument("tried to increment with a non-numeric value type");
+            }
+
+            int TargetRank = KeyToRank(Key);
+            auto Work = [](DistObjMap<K, V>& r_Map, const K& r_Key, const V& r_Value){
+                if(r_Map->find(r_Key) == r_Map->end()) r_Map->insert({r_Key, r_Value});
+                else (*r_Map)[r_Key] += r_Value;
+            };
+            auto Future = upcxx::rpc(TargetRank, Work, m_DistMap, Key, IncValue);
+            return Future;
+        }
+};
+
+typedef upcxx::dist_object<upcxx::global_ptr<size_t>> DistObjSize;
+class AsyncTaskQueue {
+    private:
+        upcxx::intrank_t m_MasterRank;
+        size_t m_TaskCount;
+        DistObjSize m_Next;
+    public:
+        AsyncTaskQueue(upcxx::intrank_t MasterRank, size_t TaskCount)
+            : m_MasterRank(MasterRank),
+              m_TaskCount(TaskCount),
+              m_Next({upcxx::new_<size_t>(0)}){}
+        ~AsyncTaskQueue(){
+            upcxx::delete_(*m_Next);
+        }
+
+        upcxx::future<size_t> RequestNext(){
+            auto Work = [](DistObjSize& r_Next) -> size_t {
+                size_t* l_Next = r_Next->local();
+                size_t NextTaskIdx = *l_Next;
+                (*l_Next)++;
+                return NextTaskIdx;
+            };
+            auto Future = upcxx::rpc(m_MasterRank,
+                                     Work,
+                                     m_Next);
+            return Future;
+        }
+};

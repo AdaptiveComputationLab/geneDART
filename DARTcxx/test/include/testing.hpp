@@ -12,3 +12,7 @@ std::string inline ResultString(bool Result){
     }
     return "\033[31mFAIL\033[0m";
 }
+
+void inline ReportResult(const bool& Result, const std::string& TestName){
+    std::cout << TestName << "," << ResultString(Result) << std::endl;
+}

@@ -95,9 +95,7 @@ bool TestNetworks(){
 }
 
 int main(int argc, char** argv){
-    auto Result = TestEdges();
-    std::cout << "TestEdges() Result = " << ResultString(Result) << std::endl;
-    Result = TestNetworks();
-    std::cout << "TestNetworks() Result = " << ResultString(Result) << std::endl;
+    ReportResult(TestEdges(), "TestEdges()");
+    ReportResult(TestNetworks(), "TestNetworks()");
     return 0;
 }
