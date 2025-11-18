@@ -1,0 +1,23 @@
+\doxysection{algorithm.\+hpp}
+\hypertarget{algorithm_8hpp_source}{}\label{algorithm_8hpp_source}\index{core/include/algorithm.hpp@{core/include/algorithm.hpp}}
+
+\begin{DoxyCode}{0}
+\DoxyCodeLine{00001\ \textcolor{preprocessor}{\#pragma\ once}}
+\DoxyCodeLine{00002\ \textcolor{preprocessor}{\#include\ "{}parallel.hpp"{}}}
+\DoxyCodeLine{00003\ \textcolor{preprocessor}{\#include\ "{}networks.hpp"{}}}
+\DoxyCodeLine{00004\ \textcolor{preprocessor}{\#include\ <unordered\_map>}}
+\DoxyCodeLine{00005\ }
+\DoxyCodeLine{00006\ \textcolor{keyword}{namespace\ }\mbox{\hyperlink{namespaceDART}{DART}}\ \{}
+\DoxyCodeLine{00007\ \ \ \ \ \textcolor{keyword}{typedef}\ std::unordered\_map<std::string,\ std::vector<double>>\ ExprMap;}
+\DoxyCodeLine{00008\ \ \ \ \ \textcolor{comment}{//TODO:\ Add\ a\ verbose\ option\ to\ get\ feedback\ to\ algorithms\ that\ take\ a\ while}}
+\DoxyCodeLine{00009\ }
+\DoxyCodeLine{00016\ \ \ \ \ \mbox{\hyperlink{classDART_1_1AsyncMap}{AsyncMap<Edge,\ double>}}\ \mbox{\hyperlink{namespaceDART_ac28d5b05fec8dd56a399ebe2119a8844}{ComputeDeltas}}(\textcolor{keyword}{const}\ ExprMap\&\ ExprA,}
+\DoxyCodeLine{00017\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keyword}{const}\ ExprMap\&\ ExprB,}
+\DoxyCodeLine{00018\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keyword}{const}\ std::vector<std::string>\&\ NodeVector);}
+\DoxyCodeLine{00019\ }
+\DoxyCodeLine{00026\ \ \ \ \ \mbox{\hyperlink{classDART_1_1Network}{Network}}\ \mbox{\hyperlink{namespaceDART_aebc3162fbbae4a92c29e0c0da1b21d4e}{BFS}}(\textcolor{keyword}{const}\ \mbox{\hyperlink{classDART_1_1Network}{Network}}\&\ Topology,\ \textcolor{keyword}{const}\ std::string\ Source);}
+\DoxyCodeLine{00027\ }
+\DoxyCodeLine{00028\ \ \ \ \ \textcolor{comment}{//\ TODO:\ CountEdges();\ <-\/\ should\ be\ able\ to\ cache\ DAGs}}
+\DoxyCodeLine{00029\ \}}
+
+\end{DoxyCode}
