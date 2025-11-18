@@ -58,8 +58,9 @@ def main():
     Targets = ["app/src/geneDART",
                "test/src/testParallel",
                "test/src/testNetworks",
-               "test/src/testAlgorithm"]
-    Parallel = [True, True, False, True]
+               "test/src/testAlgorithm",
+               "test/src/testData"]
+    Parallel = [True, True, False, True, False]
     for Tgt in Targets:
         BinName = Tgt.split("/")[-1]
         shutil.move(f"{BuildPath.absolute()}/{Tgt}", f"{BinPath.absolute()}/{BinName}")

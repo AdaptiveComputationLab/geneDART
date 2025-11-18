@@ -43,6 +43,109 @@ bool TestComputeDeltas(){
     return true;
 }
 
+bool TestBFS(){
+    //         C--\
+    // A---B--|   E--F
+    //        D--/
+    DART::Network Net;
+    Net.AddNode("A");
+    Net.AddNode("B");
+    Net.AddNode("C");
+    Net.AddNode("D");
+    Net.AddNode("E");
+    Net.AddNode("F");
+    Net.AddEdge("A","B");
+    Net.AddEdge("B","C");
+    Net.AddEdge("B","D");
+    Net.AddEdge("C","E");
+    Net.AddEdge("D","E");
+    Net.AddEdge("E","F");
+
+    DART::DAG Paths = DART::BFS(Net, "A");
+
+    auto CheckEdge = [](const DART::DAG& l_Paths,
+            const std::string& l_Target,
+            const std::string& l_Prev) -> bool {
+        DART::NodeSet Steps = l_Paths.at(l_Target);
+        if(Steps.find(l_Prev) != Steps.end()) return true;
+        return false;
+    };
+
+    if(!CheckEdge(Paths, "F", "E")){
+        LogMsg("Expected the path from A->F to include a hop from E->F");
+        return false;
+    }
+    if(!CheckEdge(Paths, "E", "C")){
+        LogMsg("Expected the path from A->F to include a hop from C->E");
+        return false;
+    }
+    if(!CheckEdge(Paths, "E", "D")){
+        LogMsg("Expected the path from A->F to include a hop from D->E");
+        return false;
+    }
+
+    return true;
+}
+
+bool TestCountObservations(){
+    //       < - b<-\
+    // a <- |        -- d
+    //      < - c<-/
+    //
+    DART::DAG PrevDAG;
+
+    std::unordered_set<std::string> APrev;
+    std::unordered_set<std::string> BPrev = {"A"};
+    std::unordered_set<std::string> CPrev = {"A"};
+    std::unordered_set<std::string> DPrev = {"B", "C"};
+    PrevDAG.insert({"A", APrev});
+    PrevDAG.insert({"B", BPrev});
+    PrevDAG.insert({"C", CPrev});
+    PrevDAG.insert({"D", DPrev});
+
+    DART::ObsRecord RecordInc = {0, 1};
+    DART::AsyncMap<DART::Edge, DART::ObsRecord> EdgeObs;
+
+    if(upcxx::rank_me() == 0){
+        DART::CountObservations(PrevDAG,"D", RecordInc, EdgeObs).wait();
+    }
+    upcxx::barrier();
+
+    DART::ObsRecord DB = EdgeObs.At(DART::Edge("D", "B")).wait();
+    DART::ObsRecord DC = EdgeObs.At(DART::Edge("D", "C")).wait();
+    DART::ObsRecord BA = EdgeObs.At(DART::Edge("B", "A")).wait();
+    DART::ObsRecord CA = EdgeObs.At(DART::Edge("C", "A")).wait();
+    if(DB.SameCount != 1 || DB.ChangeCount != 0){
+        LogMsg("Rank " +
+                std::to_string(upcxx::rank_me()) +
+                " expected DB.SameCount = 1 and DB.ChangeCount = 0, but got: " +
+                std::to_string(DB.SameCount) + ", " + std::to_string(DB.ChangeCount));
+        return false;
+    }
+    if(DC.SameCount != 1 || DC.ChangeCount != 0){
+        LogMsg("Rank " +
+                std::to_string(upcxx::rank_me()) +
+                " expected DC.SameCount = 1 and DC.ChangeCount = 0, but got: " +
+                std::to_string(DC.SameCount) + ", " + std::to_string(DC.ChangeCount));
+        return false;
+    }
+    if(BA.SameCount != 1 || BA.ChangeCount != 0){
+        LogMsg("Rank " +
+                std::to_string(upcxx::rank_me()) +
+                " expected BA.SameCount = 1 and BA.ChangeCount = 0, but got: " +
+                std::to_string(BA.SameCount) + ", " + std::to_string(BA.ChangeCount));
+        return false;
+    }
+    if(CA.SameCount != 1 || CA.ChangeCount != 0){
+        LogMsg("Rank " +
+                std::to_string(upcxx::rank_me()) +
+                " expected CA.SameCount = 1 and CA.ChangeCount = 0, but got: " +
+                std::to_string(CA.SameCount) + ", " + std::to_string(CA.ChangeCount));
+        return false;
+    }
+    return true;
+}
+
 int main(){
     upcxx::init();
     bool Result;
@@ -54,7 +157,22 @@ int main(){
         if(upcxx::rank_me() == i){
             ReportResult(Result, "TestComputeDeltas()_"+std::to_string(i));
         }
+        upcxx::barrier();
     }
+
+    if(upcxx::rank_me() == 0){
+        ReportResult(TestBFS(),"TestBFS()");
+    }
+
+    upcxx::barrier();
+    Result = TestCountObservations();
+    for(upcxx::intrank_t i = 0; i < upcxx::rank_n(); i++){
+        if(upcxx::rank_me() == i){
+            ReportResult(Result, "TestCountObservations()_"+std::to_string(i));
+        }
+        upcxx::barrier();
+    }
+
 
     upcxx::finalize();
     return 0;

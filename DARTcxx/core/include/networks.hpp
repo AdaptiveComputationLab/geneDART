@@ -30,14 +30,14 @@ namespace DART {
     class Network {
         public:
             void Clear();
-            bool HasNode(const std::string& NodeName);
+            bool HasNode(const std::string& NodeName) const;
             bool HasEdge(const std::string& NodeAName,
-                         const std::string& NodeBName);
+                         const std::string& NodeBName) const;
             void AddNode(const std::string& NodeName);
             void AddEdge(const std::string& NodeAName,
                          const std::string& NodeBName);
-            const std::vector<std::string>& GetNodeVector();
-            const NodeSet& GetNeighbors(const std::string& NodeName);
+            const std::vector<std::string>& GetNodeVector() const;
+            const NodeSet& GetNeighbors(const std::string& NodeName) const;
         private:
             NodeSet m_Nodes;
             std::vector<std::string> m_NodeVector;

@@ -6,18 +6,44 @@
 \DoxyCodeLine{00002\ \textcolor{preprocessor}{\#include\ "{}parallel.hpp"{}}}
 \DoxyCodeLine{00003\ \textcolor{preprocessor}{\#include\ "{}networks.hpp"{}}}
 \DoxyCodeLine{00004\ \textcolor{preprocessor}{\#include\ <unordered\_map>}}
-\DoxyCodeLine{00005\ }
-\DoxyCodeLine{00006\ \textcolor{keyword}{namespace\ }\mbox{\hyperlink{namespaceDART}{DART}}\ \{}
-\DoxyCodeLine{00007\ \ \ \ \ \textcolor{keyword}{typedef}\ std::unordered\_map<std::string,\ std::vector<double>>\ ExprMap;}
-\DoxyCodeLine{00008\ \ \ \ \ \textcolor{comment}{//TODO:\ Add\ a\ verbose\ option\ to\ get\ feedback\ to\ algorithms\ that\ take\ a\ while}}
-\DoxyCodeLine{00009\ }
-\DoxyCodeLine{00016\ \ \ \ \ \mbox{\hyperlink{classDART_1_1AsyncMap}{AsyncMap<Edge,\ double>}}\ \mbox{\hyperlink{namespaceDART_ac28d5b05fec8dd56a399ebe2119a8844}{ComputeDeltas}}(\textcolor{keyword}{const}\ ExprMap\&\ ExprA,}
-\DoxyCodeLine{00017\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keyword}{const}\ ExprMap\&\ ExprB,}
-\DoxyCodeLine{00018\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keyword}{const}\ std::vector<std::string>\&\ NodeVector);}
+\DoxyCodeLine{00005\ \textcolor{preprocessor}{\#include\ <unordered\_set>}}
+\DoxyCodeLine{00006\ }
+\DoxyCodeLine{00007\ \textcolor{keyword}{namespace\ }\mbox{\hyperlink{namespaceDART}{DART}}\ \{}
+\DoxyCodeLine{00008\ \ \ \ \ \textcolor{keyword}{typedef}\ std::unordered\_map<std::string,\ std::vector<double>>\ ExprMap;}
+\DoxyCodeLine{00009\ \ \ \ \ \textcolor{keyword}{typedef}\ std::unordered\_map<std::string,\ std::unordered\_set<std::string>>\ DAG;}
+\DoxyCodeLine{00010\ }
+\DoxyCodeLine{00011\ }
+\DoxyCodeLine{00012\ \ \ \ \ \textcolor{keyword}{struct\ }\mbox{\hyperlink{structDART_1_1ObsRecord}{ObsRecord}}\{}
+\DoxyCodeLine{00013\ \ \ \ \ \ \ \ \ uint64\_t\ ChangeCount;}
+\DoxyCodeLine{00014\ \ \ \ \ \ \ \ \ uint64\_t\ SameCount;}
+\DoxyCodeLine{00015\ \ \ \ \ \ \ \ \ \mbox{\hyperlink{structDART_1_1ObsRecord}{ObsRecord}}\&\ operator+=(\textcolor{keyword}{const}\ \mbox{\hyperlink{structDART_1_1ObsRecord}{ObsRecord}}\&\ Other);}
+\DoxyCodeLine{00016\ }
+\DoxyCodeLine{00017\ \ \ \ \ \ \ \ \ UPCXX\_SERIALIZED\_VALUES(ChangeCount,\ SameCount)}
+\DoxyCodeLine{00018\ \ \ \ \ \};}
 \DoxyCodeLine{00019\ }
-\DoxyCodeLine{00026\ \ \ \ \ \mbox{\hyperlink{classDART_1_1Network}{Network}}\ \mbox{\hyperlink{namespaceDART_aebc3162fbbae4a92c29e0c0da1b21d4e}{BFS}}(\textcolor{keyword}{const}\ \mbox{\hyperlink{classDART_1_1Network}{Network}}\&\ Topology,\ \textcolor{keyword}{const}\ std::string\ Source);}
-\DoxyCodeLine{00027\ }
-\DoxyCodeLine{00028\ \ \ \ \ \textcolor{comment}{//\ TODO:\ CountEdges();\ <-\/\ should\ be\ able\ to\ cache\ DAGs}}
-\DoxyCodeLine{00029\ \}}
+\DoxyCodeLine{00020\ \ \ \ \ \textcolor{comment}{//TODO:\ Add\ a\ verbose\ option\ to\ get\ feedback\ to\ algorithms\ that\ take\ a\ while}}
+\DoxyCodeLine{00021\ }
+\DoxyCodeLine{00028\ \ \ \ \ \mbox{\hyperlink{classDART_1_1AsyncMap}{AsyncMap<Edge,\ double>}}\ \mbox{\hyperlink{namespaceDART_ac28d5b05fec8dd56a399ebe2119a8844}{ComputeDeltas}}(\textcolor{keyword}{const}\ ExprMap\&\ ExprA,}
+\DoxyCodeLine{00029\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keyword}{const}\ ExprMap\&\ ExprB,}
+\DoxyCodeLine{00030\ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keyword}{const}\ std::vector<std::string>\&\ NodeVector);}
+\DoxyCodeLine{00031\ }
+\DoxyCodeLine{00038\ \ \ \ \ DAG\ \mbox{\hyperlink{namespaceDART_a72acb8b02b2effa876f7c69ef502d2c3}{BFS}}(\textcolor{keyword}{const}\ \mbox{\hyperlink{classDART_1_1Network}{Network}}\&\ Topology,\ \textcolor{keyword}{const}\ std::string\&\ Source);}
+\DoxyCodeLine{00039\ }
+\DoxyCodeLine{00048\ \ \ \ \ upcxx::future<>\ \mbox{\hyperlink{namespaceDART_a2b2dcacef6a09422da72b71bcf2abc72}{CountObservations}}(\textcolor{keyword}{const}\ DAG\&\ Prev,}
+\DoxyCodeLine{00049\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keyword}{const}\ std::string\&\ Target,}
+\DoxyCodeLine{00050\ \ \ \ \ \ \ \ \ \ \ \ \ \textcolor{keyword}{const}\ \mbox{\hyperlink{structDART_1_1ObsRecord}{ObsRecord}}\&\ RecordUpdate,}
+\DoxyCodeLine{00051\ \ \ \ \ \ \ \ \ \ \ \ \ \mbox{\hyperlink{classDART_1_1AsyncMap}{AsyncMap<Edge,\ ObsRecord>}}\&\ EdgeObs);}
+\DoxyCodeLine{00052\ }
+\DoxyCodeLine{00053\ \}}
+\DoxyCodeLine{00054\ }
+\DoxyCodeLine{00055\ \textcolor{comment}{//std\ specialization\ hash\ functions}}
+\DoxyCodeLine{00056\ \textcolor{keyword}{template}<>}
+\DoxyCodeLine{00057\ \textcolor{keyword}{struct\ }std::hash<\mbox{\hyperlink{namespaceDART}{DART}}::ObsRecord>\ \{}
+\DoxyCodeLine{00058\ \ \ \ \ std::size\_t\ operator()(\textcolor{keyword}{const}\ \mbox{\hyperlink{structDART_1_1ObsRecord}{DART::ObsRecord}}\&\ Obs)\textcolor{keyword}{\ const}\{}
+\DoxyCodeLine{00059\ \ \ \ \ \ \ \ \ std::size\_t\ hA\ =\ std::hash<uint64\_t>()(Obs.ChangeCount);}
+\DoxyCodeLine{00060\ \ \ \ \ \ \ \ \ std::size\_t\ hB\ =\ std::hash<uint64\_t>()(Obs.SameCount);}
+\DoxyCodeLine{00061\ \ \ \ \ \ \ \ \ \textcolor{keywordflow}{return}\ hA\ \string^\ (hB\ <<\ 1);}
+\DoxyCodeLine{00062\ \ \ \ \ \}}
+\DoxyCodeLine{00063\ \};}
 
 \end{DoxyCode}

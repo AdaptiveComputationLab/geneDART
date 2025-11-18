@@ -100,9 +100,11 @@ namespace DART {
 
             upcxx::future<> Inc(const K& Key, const V& IncValue){
 
-                if(!std::is_arithmetic_v<V>){
-                    throw std::invalid_argument("tried to increment with a non-numeric value type");
-                }
+                //I would like to do this runtime check,
+                //but the ObsRecord struct is not arithmetic!! KL (2025-11-18)
+                //if(!std::is_arithmetic_v<V>){
+                //    throw std::invalid_argument("tried to increment with a non-numeric value type");
+                //}
 
                 int TargetRank = KeyToRank(Key);
                 auto Work = [](DistObjMap<K, V>& r_Map, const K& r_Key, const V& r_Value){

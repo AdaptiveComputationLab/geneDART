@@ -15,7 +15,7 @@ void DART::Network::Clear(){
     m_Adjacencies.clear();
 }
 
-bool DART::Network::HasNode(const std::string& NodeName){
+bool DART::Network::HasNode(const std::string& NodeName) const {
     if( m_Nodes.find(NodeName) != m_Nodes.end()){
         return true;
     }
@@ -23,7 +23,7 @@ bool DART::Network::HasNode(const std::string& NodeName){
 }
 
 bool DART::Network::HasEdge(const std::string& NodeAName,
-                            const std::string& NodeBName){
+                            const std::string& NodeBName) const {
     if(!HasNode(NodeAName) || !HasNode(NodeBName)){
         return false;
     }
@@ -63,11 +63,11 @@ void DART::Network::AddEdge(const std::string& NodeAName,
     m_Adjacencies[NodeBName].insert(NodeAName);
 }
 
-const std::vector<std::string>& DART::Network::GetNodeVector(){
+const std::vector<std::string>& DART::Network::GetNodeVector() const {
     return m_NodeVector;
 }
 
-const DART::NodeSet& DART::Network::GetNeighbors(const std::string& NodeName){
+const DART::NodeSet& DART::Network::GetNeighbors(const std::string& NodeName) const {
     if(!HasNode(NodeName)){
         throw std::invalid_argument("tried to get neighbors for a nonexistent node");
     }

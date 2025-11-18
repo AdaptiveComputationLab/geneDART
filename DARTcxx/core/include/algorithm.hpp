@@ -2,9 +2,21 @@
 #include "parallel.hpp"
 #include "networks.hpp"
 #include <unordered_map>
+#include <unordered_set>
 
 namespace DART {
     typedef std::unordered_map<std::string, std::vector<double>> ExprMap;
+    typedef std::unordered_map<std::string, std::unordered_set<std::string>> DAG;
+
+
+    struct ObsRecord{
+        uint64_t ChangeCount;
+        uint64_t SameCount;
+        ObsRecord& operator+=(const ObsRecord& Other);
+
+        UPCXX_SERIALIZED_VALUES(ChangeCount, SameCount)
+    };
+
     //TODO: Add a verbose option to get feedback to algorithms that take a while
 
     /**
@@ -21,9 +33,31 @@ namespace DART {
      *@brief perform BFS on the input topology starting from the source node
      *@param Topology a network
      *@param Source the name of the node where the BFS starts
-     *@return a DAG (as a Network) containing all the shortest paths from source to reachable targets
+     *@return a DAG containing all the shortest paths from source to reachable targets
      */
-    Network BFS(const Network& Topology, const std::string Source);
+    DAG BFS(const Network& Topology, const std::string& Source);
 
-    // TODO: CountEdges(); <- should be able to cache DAGs
+    /**
+     *@brief traverse a DAG starting from the Target node and accumulate edge observations
+     *@param Prev the input DAG
+     *@param Target the target node
+     *@param RecordUpdate the ObsRecord used for accumulating on edges
+     *@param an AsyncMap of edge -> observation records (passed by ref)
+     *@return a upcxx::future<> for awaiting completion of observation counting
+     */
+    upcxx::future<> CountObservations(const DAG& Prev,
+            const std::string& Target,
+            const ObsRecord& RecordUpdate,
+            AsyncMap<Edge, ObsRecord>& EdgeObs);
+
 }
+
+//std specialization hash functions
+template<>
+struct std::hash<DART::ObsRecord> {
+    std::size_t operator()(const DART::ObsRecord& Obs) const{
+        std::size_t hA = std::hash<uint64_t>()(Obs.ChangeCount);
+        std::size_t hB = std::hash<uint64_t>()(Obs.SameCount);
+        return hA ^ (hB << 1);
+    }
+};

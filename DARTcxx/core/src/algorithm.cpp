@@ -1,8 +1,15 @@
 #include "algorithm.hpp"
 #include "parallel.hpp"
-#include <upcxx/future/when_all.hpp>
+#include <queue>
 
 namespace DART {
+
+    ObsRecord& ObsRecord::operator+=(const ObsRecord& Other){
+        ChangeCount += Other.ChangeCount;
+        SameCount += Other.SameCount;
+        return *this;
+    }
+
     AsyncMap<Edge, double> ComputeDeltas(const ExprMap& ExprA,
             const ExprMap& ExprB,
             const std::vector<std::string>& NodeVector){
@@ -39,5 +46,80 @@ namespace DART {
         RootFuture.wait();
         upcxx::barrier();
         return Deltas;
+    }
+
+    DAG BFS(const Network& Topology, const std::string& Source){
+        if(!Topology.HasNode(Source)){
+            throw std::invalid_argument("tried to run BFS on non-existent node");
+        }
+
+        DAG Prev;
+        std::queue<std::string> Frontier;
+        std::unordered_set<std::string> Visited;
+        std::unordered_map<std::string, int> Dist;
+
+        Visited.insert(Source);
+        Frontier.push(Source);
+        int NodeCount = Topology.GetNodeVector().size();
+        for(const auto& NodeName : Topology.GetNodeVector()){
+            Dist[NodeName] = NodeCount;
+            Prev.insert({NodeName, std::unordered_set<std::string>()});
+        }
+        Dist[Source] = 0;
+
+        while(!Frontier.empty()){
+            std::string Current = Frontier.front();
+            Frontier.pop();
+            std::unordered_set<std::string> Neighbors = Topology.GetNeighbors(Current);
+            for(const auto& Nbr : Neighbors){
+                bool Seen = (Visited.find(Nbr) != Visited.end());
+                if(Seen && Dist.at(Nbr) == Dist.at(Current) + 1){
+                    Prev[Nbr].insert(Current);
+                }
+                if(!Seen){
+                    Prev[Nbr].insert(Current);
+                    Dist[Nbr] = Dist[Current] + 1;
+                    Visited.insert(Nbr);
+                    Frontier.push(Nbr);
+                }
+            }
+        }
+        return Prev;
+    }
+
+    upcxx::future<> ExpandAndInc(const std::string& CurrentNode,
+            const DAG& Prev,
+            const ObsRecord& RecordUpdate,
+            AsyncMap<Edge, ObsRecord>& EdgeObs,
+            NodeSet& Expanded){
+        upcxx::future<> RootFuture = upcxx::make_future();
+
+        Expanded.insert(CurrentNode);
+        NodeSet PrevNodes = Prev.at(CurrentNode);
+        
+        for(const auto& Nbr : PrevNodes){
+            Edge EdgeK(CurrentNode, Nbr);
+            auto IncFuture = EdgeObs.Inc(EdgeK, RecordUpdate);
+            RootFuture = upcxx::when_all(RootFuture, IncFuture);
+        
+            if(Expanded.find(Nbr) == Expanded.end()){
+                auto SubFuture = ExpandAndInc(Nbr, Prev, RecordUpdate, EdgeObs, Expanded);
+                RootFuture = upcxx::when_all(RootFuture, SubFuture);
+            }
+        }
+        return RootFuture;
+    }
+
+    upcxx::future<> CountObservations(const DAG& Prev,
+            const std::string& Target,
+            const ObsRecord& RecordUpdate,
+            AsyncMap<Edge, ObsRecord>& EdgeObs){
+
+        if(Prev.find(Target) == Prev.end()){
+            throw std::invalid_argument("attempted to traverse with non-existent source");
+        }
+
+        NodeSet Expanded;
+        return ExpandAndInc(Target, Prev, RecordUpdate, EdgeObs, Expanded);
     }
 }
