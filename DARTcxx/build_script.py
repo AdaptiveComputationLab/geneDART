@@ -57,13 +57,15 @@ def main():
 
     Targets = ["app/src/geneDART",
                "test/src/testParallel",
-               "test/src/testNetworks"]
-    Parallel = [True, True, False]
+               "test/src/testNetworks",
+               "test/src/testAlgorithm"]
+    Parallel = [True, True, False, True]
     for Tgt in Targets:
         BinName = Tgt.split("/")[-1]
         shutil.move(f"{BuildPath.absolute()}/{Tgt}", f"{BinPath.absolute()}/{BinName}")
 
     if(Args.RunTests):
+        os.environ["GASNET_BACKTRACE"] = "1"
         InfoMsg("running DARTcxx tests")
         for TgtIdx in range(len(Targets)):
             Tgt = Targets[TgtIdx]

@@ -1,6 +1,7 @@
 #pragma once
 #include <vector>
 #include <string>
+#include <upcxx/upcxx.hpp>
 #include <unordered_map>
 #include <unordered_set>
 
@@ -8,8 +9,6 @@ namespace DART {
     struct Edge {
         std::string NodeA;
         std::string NodeB;
-        int idxA;
-        int idxB;
         bool operator==(const Edge& other) const{
             return((NodeA == other.NodeA && NodeB == other.NodeB));
         }
@@ -22,6 +21,7 @@ namespace DART {
                 NodeB = n1;
             }
         }
+        UPCXX_SERIALIZED_VALUES(NodeA, NodeB);
     };
 
     typedef std::unordered_set<std::string> NodeSet;

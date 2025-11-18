@@ -1,6 +1,5 @@
 #include "parallel.hpp"
 #include "testing.hpp"
-#include <iostream>
 #include <stdexcept>
 #include <string>
 #include <upcxx/backend_fwd.hpp>
@@ -11,7 +10,7 @@ bool TestCoord2D(){
     int N = 4;
     int MaxIdx = N*(N - 1)/2;
     for(int i = 0; i < MaxIdx; i++){
-        auto C = ToCoord2D(i, N);
+        auto C = DART::ToCoord2D(i, N);
         auto TestIdx = ToIdx(N,C);
         LogMsg("i = " + std::to_string(i) +
                 ", coord = (" +
@@ -21,7 +20,7 @@ bool TestCoord2D(){
     }
 
     int Idx = 3;
-    Coord2D Coord = ToCoord2D(Idx, N);
+    DART::Coord2D Coord = DART::ToCoord2D(Idx, N);
     int TestIdx = ToIdx(N, Coord);
     if(TestIdx != Idx){
         LogMsg("Expected TestIdx = " +
@@ -34,7 +33,7 @@ bool TestCoord2D(){
     bool RangeFail = false;
     Idx = MaxIdx;
     try {
-        Coord = ToCoord2D(Idx, N);
+        Coord = DART::ToCoord2D(Idx, N);
     } catch (const std::out_of_range &e){
         LogMsg("correctly throws exception when Idx is out of bounds");
         RangeFail = true;
@@ -45,7 +44,7 @@ bool TestCoord2D(){
     }
     Idx = -1;
     try {
-        Coord = ToCoord2D(Idx, N);
+        Coord = DART::ToCoord2D(Idx, N);
     } catch (const std::out_of_range &e){
         LogMsg("correctly throws exception when Idx is out of bounds");
         RangeFail = true;
@@ -64,7 +63,7 @@ bool TestVectorMean(){
     for(auto i = 0; i < TestVector.size(); i++){
         TestVector[i] = 4.0;
     }
-    double mean = VectorMean(TestVector);
+    double mean = DART::VectorMean(TestVector);
     double eps = 1e-15;
     if(4.0 - mean > eps){
         LogMsg("expected vector mean to be 4.0, but got " + std::to_string(mean));
@@ -74,7 +73,7 @@ bool TestVectorMean(){
 }
 
 bool TestAsyncMap(){
-    AsyncMap<std::string, int> StringCounts;
+    DART::AsyncMap<std::string, int> StringCounts;
     upcxx::intrank_t Me = upcxx::rank_me();
     switch (Me) {
         case 0:
@@ -149,8 +148,8 @@ bool TestAsyncTaskQueue(){
     upcxx::intrank_t Master = 0;
     upcxx::intrank_t Me = upcxx::rank_me();
     size_t TaskCount = 5;
-    AsyncTaskQueue Tasks(Master, TaskCount);
-    AsyncMap<size_t, int> TaskCounts;
+    DART::AsyncTaskQueue Tasks(Master, TaskCount);
+    DART::AsyncMap<size_t, int> TaskCounts;
 
     while(true){
         size_t MyTask = Tasks.RequestNext().wait();
