@@ -27,7 +27,12 @@ def main():
                         help="if this flag is provided, the build script will run compiled tests.")
     Parser.add_argument("-D", "--Debug", action="store_true",
                         help="if this flag is provided, the build script will build in debug mode.")
+    Parser.add_argument("-Th", "--Threads", type = int,
+                        help="if this flag is provided, cmake will try to use this many threads.",
+                        default=1)
     Args = Parser.parse_args()
+
+    BuildThreads = Args.Threads
 
     SourceDir = Path(Args.SourceDir)
     BuildPath = Path("./build/")
@@ -49,7 +54,7 @@ def main():
                    cwd = BuildPath.absolute())
     
     InfoMsg("building")
-    subprocess.run(["cmake", "--build", "."],
+    subprocess.run(["cmake", "--build", ".", "-j", str(BuildThreads)],
                    cwd = BuildPath.absolute())
 
     InfoMsg("installing binaries to bin dir")
