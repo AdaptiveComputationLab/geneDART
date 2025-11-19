@@ -8,17 +8,43 @@ enum OptionType {
     ODouble
 };
 
+struct Arg {
+    OptionType OType;
+    std::string Name;
+    std::string ShortName;
+    std::string StringVal;
+};
+
 class Options {
     public:
         void ParseArgs(int argc, char **argv);
-        void AddString(std::string Name);
-        void AddInt(std::string Name);
-        void AddDouble(std::string Name);
-        std::string GetString(std::string Name) const;
-        int GetInt(std::string Name) const;
-        double GetDouble(std::string Name) const;
+
+        void AddString(const std::string& Name,
+                const std::string& ShortName,
+                const std::string& Default);
+        
+        void AddInt(std::string Name,
+                const std::string& ShortName,
+                const std::string& Default);
+        
+        void AddDouble(std::string Name,
+                const std::string& ShortName,
+                const std::string& Default);
+        
+        std::string GetString(const std::string& Name) const;
+        int GetInt(const std::string& Name) const;
+        double GetDouble(const std::string& Name) const;
+    
+        std::string AsString() const;
+
     private:
-        std::unordered_map<std::string, std::string> m_Args;
-        std::unordered_map<std::string, OptionType> m_ArgTypes;
+        void AddType(const std::string& Name,
+                const std::string& ShortName,
+                const std::string& Default,
+                const OptionType& OType);
+
+    private:
+        std::unordered_map<std::string, Arg> m_Args;
+        std::unordered_map<std::string, Arg> m_ArgsShort;
 };
 
