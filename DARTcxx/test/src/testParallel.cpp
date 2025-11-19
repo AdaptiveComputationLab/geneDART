@@ -74,6 +74,7 @@ bool TestVectorMean(){
 
 bool TestAsyncMap(){
     DART::AsyncMap<std::string, int> StringCounts;
+    StringCounts.Activate();
     upcxx::intrank_t Me = upcxx::rank_me();
     switch (Me) {
         case 0:
@@ -150,15 +151,21 @@ bool TestAsyncTaskQueue(){
     size_t TaskCount = 5;
     DART::AsyncTaskQueue Tasks(Master, TaskCount);
     DART::AsyncMap<size_t, int> TaskCounts;
+    TaskCounts.Activate();
+    upcxx::barrier();
 
+    upcxx::future<> RootFuture = upcxx::make_future();
     while(true){
         size_t MyTask = Tasks.RequestNext().wait();
         if(MyTask >= TaskCount) break;
         LogMsg("Rank " + std::to_string(Me) +
                 " working on task " + std::to_string(MyTask));
-        TaskCounts.Insert(MyTask, 1);
+        auto Fut = TaskCounts.Insert(MyTask, 1);
+        RootFuture = upcxx::when_all(RootFuture, Fut);
         upcxx::progress();
     }
+    RootFuture.wait();
+    upcxx::barrier();
 
     if(Me == 0){
         for(size_t TaskIdx = 0; TaskIdx < TaskCount; TaskIdx++){

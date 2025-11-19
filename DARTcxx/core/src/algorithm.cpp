@@ -10,9 +10,11 @@ namespace DART {
         return *this;
     }
 
-    AsyncMap<Edge, double> ComputeDeltas(const ExprMap& ExprA,
+    void ComputeDeltas(AsyncMap<Edge, double>& Deltas,
+            const ExprMap& ExprA,
             const ExprMap& ExprB,
-            const std::vector<std::string>& NodeVector){
+            const std::vector<std::string>& NodeVector,
+            const bool& Verbose){
         size_t NumNodes = ExprA.size();
 
         if(NumNodes != ExprB.size()){
@@ -22,11 +24,19 @@ namespace DART {
             throw std::invalid_argument("NumNodes does not match NodeVector size");
         }
 
-        AsyncMap<Edge, double> Deltas;
+
         LinearDomain Domain(NumNodes);
         upcxx::future<> RootFuture = upcxx::make_future<>();
 
         for(size_t i = Domain.LocalOffset; i < Domain.LocalSize + Domain.LocalOffset; i++){
+            if(upcxx::rank_me() == 0 && Verbose){
+                if(i % 100 == 0){
+                    double Progress = static_cast<double>(i);
+                    double Total = static_cast<double>(Domain.LocalSize + Domain.LocalOffset);
+                    std::cout << "[PROGRESS]: " <<
+                        100.0 * Progress/Total << std::endl;
+                }
+            }
             for(size_t j = i+1; j < Domain.TotalSize; j++){
                 Edge EdgeK(NodeVector[i], NodeVector[j]);
                 double MeanAI = VectorMean(ExprA.at(NodeVector[i]));
@@ -45,7 +55,6 @@ namespace DART {
         }
         RootFuture.wait();
         upcxx::barrier();
-        return Deltas;
     }
 
     DAG BFS(const Network& Topology, const std::string& Source){

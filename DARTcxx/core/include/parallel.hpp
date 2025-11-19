@@ -14,6 +14,7 @@
 #include <upcxx/upcxx.hpp>
 #include <cmath>
 #include <vector>
+#include <cassert>
 #include <type_traits>
 
 
@@ -77,9 +78,19 @@ namespace DART {
                 return std::hash<K>{}(Key) % upcxx::rank_n();
             }
         public:
+
             AsyncMap() :
-                m_DistMap({}) {}
-            
+                m_DistMap(){}
+
+            bool IsActive(){
+                return m_DistMap.is_active();
+            }
+            void Activate(){
+                m_DistMap.emplace(std::unordered_map<K, V>());
+                m_DistMap.activate(upcxx::world());
+                upcxx::barrier();
+            }
+
             upcxx::future<> Insert(const K& Key, const V& Value){
                 int TargetRank = KeyToRank(Key);
                 auto Work = [](DistObjMap<K, V>& r_Map, const K& r_Key, const V& r_Value){

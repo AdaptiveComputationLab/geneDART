@@ -21,25 +21,32 @@ bool TestComputeDeltas(){
     ExprB["C"][0] = 2.0; 
     upcxx::barrier();
     
-    DART::AsyncMap<DART::Edge, double> Deltas = DART::ComputeDeltas(ExprA,
-            ExprB, NodeVector);
+    DART::AsyncMap<DART::Edge, double> Deltas;
+    Deltas.Activate();
+    DART::ComputeDeltas(Deltas,
+            ExprA,
+            ExprB,
+            NodeVector,
+            true);
+    upcxx::barrier();
 
-    
     double AB = Deltas.At(DART::Edge("A", "B")).wait();
-    double AC = Deltas.At(DART::Edge("A", "C")).wait();
+    upcxx::barrier();
     if(AB > Eps){
         LogMsg("Rank " + std::to_string(upcxx::rank_me()) +
                 " expected Deltas[{\"A\", \"B\"}] to be 0.0(eps) but got " +
                 std::to_string(AB));
         return false;
     }
+
+    double AC = Deltas.At(DART::Edge("A", "C")).wait();
+    upcxx::barrier();
     if(std::abs(1.0 - AC) > Eps){
         LogMsg("Rank " + std::to_string(upcxx::rank_me()) +
                 " expected Deltas[{\"A\", \"C\"}] to be 2.0(eps) but got " +
                 std::to_string(AC));
         return false;
     }
-
     return true;
 }
 
@@ -105,16 +112,24 @@ bool TestCountObservations(){
 
     DART::ObsRecord RecordInc = {0, 1};
     DART::AsyncMap<DART::Edge, DART::ObsRecord> EdgeObs;
+    EdgeObs.Activate();
 
     if(upcxx::rank_me() == 0){
         DART::CountObservations(PrevDAG,"D", RecordInc, EdgeObs).wait();
     }
     upcxx::barrier();
 
+    //Stacking barriers here just so that if the test is run with a small
+    //number of processors, deadlock is avoided by ranks getting user level progress
     DART::ObsRecord DB = EdgeObs.At(DART::Edge("D", "B")).wait();
+    upcxx::barrier();
     DART::ObsRecord DC = EdgeObs.At(DART::Edge("D", "C")).wait();
+    upcxx::barrier();
     DART::ObsRecord BA = EdgeObs.At(DART::Edge("B", "A")).wait();
+    upcxx::barrier();
     DART::ObsRecord CA = EdgeObs.At(DART::Edge("C", "A")).wait();
+    upcxx::barrier();
+    
     if(DB.SameCount != 1 || DB.ChangeCount != 0){
         LogMsg("Rank " +
                 std::to_string(upcxx::rank_me()) +

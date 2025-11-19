@@ -17,17 +17,18 @@ namespace DART {
         UPCXX_SERIALIZED_VALUES(ChangeCount, SameCount)
     };
 
-    //TODO: Add a verbose option to get feedback to algorithms that take a while
-
     /**
      *@brief compute the deltas of all node pairs given their expression vectors
+     *@param Deltas a ref to AsyncMap<Edge, double> a map of edges -> delta as an AsyncMap<Edge, double>
      *@param ExprA a map of nodename -> expr vector
      *@param ExprB a map of nodename -> expr vector
-     *@return a map of edges -> delta as an AsyncMap<Edge, double>
+     *@param Verbose set to true to print progress from rank 0
      */
-    AsyncMap<Edge, double> ComputeDeltas(const ExprMap& ExprA,
+    void ComputeDeltas(AsyncMap<Edge, double>& Deltas,
+                                         const ExprMap& ExprA,
                                          const ExprMap& ExprB,
-                                         const std::vector<std::string>& NodeVector);
+                                         const std::vector<std::string>& NodeVector,
+                                         const bool& Verbose);
 
     /**
      *@brief perform BFS on the input topology starting from the source node
