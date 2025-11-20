@@ -7,5 +7,5 @@ target_link_libraries(testNetworks ${UPCXX_LIBRARIES})
 add_executable(testAlgorithm testAlgorithm.cpp ../../core/src/algorithm.cpp ../../core/src/parallel.cpp ../../core/src/networks.cpp)
 target_link_libraries(testAlgorithm ${UPCXX_LIBRARIES})
 
-add_executable(testData testData.cpp ../../app/src/data.cpp)
+add_executable(testData testData.cpp ../../app/src/data.cpp ../../core/src/networks.cpp)
 target_link_libraries(testData ${UPCXX_LIBRARIES})

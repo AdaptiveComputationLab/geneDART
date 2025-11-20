@@ -1,0 +1,60 @@
+#pragma once
+#include "data.hpp"
+#include "algorithm.hpp"
+#include "options.hpp"
+#include "networks.hpp"
+#include <string>
+
+/**
+ * Handles the geneDART pipeline by
+ * loading input expression data and processing
+ * it using the DART algorithm, ultimately producing
+ * scores for nodes and edges
+ */
+class GDApp {
+    public:
+        /**
+         *@brief constructor for GDApp
+         *@param Opt an Options object containing parameter values
+         */
+        GDApp(const Options& Opt);
+
+        /**
+         *@brief reads expression CSVs
+         * a phenotype file, and
+         * a network file
+         */
+        void ReadDataFiles();
+
+        /**
+         *@brief computes a delta value for each node pair
+         */
+        void ComputeDeltas();
+
+        /**
+         *@brief counts edge observations based on delta values
+         */
+        void ObserveEdges();
+
+        /**
+         *@brief logs a message on each rank
+         */
+        void Log(std::string Msg);
+
+        /**
+         *@brief logs a message on rank 0
+         */
+        void Log1(std::string Msg);
+    
+    private:
+        DART::DAG ReadCachedDAG(std::string FName);
+    private:
+        Options m_Opt;
+        DART::ExpressionData m_Expr;
+        DART::PhenoLabels m_PLabels;
+        DART::Network m_Net;
+        DART::AsyncMap<DART::Edge, double> m_Deltas;
+        DART::AsyncMap<DART::Edge, DART::ObsRecord> m_EdgeObs;
+};
+
+Options HandleArgs(const int& argc, char** argv);

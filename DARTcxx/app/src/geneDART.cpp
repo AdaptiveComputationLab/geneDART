@@ -1,8 +1,6 @@
 #include <upcxx/upcxx.hpp>
-#include <iostream>
 #include "options.hpp"
-#include "algorithm.hpp"
-#include "geneDARTFuncs.hpp"
+#include "gdApp.hpp"
 
 int main(int argc, char** argv){
     upcxx::init();

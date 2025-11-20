@@ -1,2 +1,5 @@
-add_executable(geneDART geneDART.cpp options.cpp geneDARTFuncs.cpp data.cpp ../../core/src/networks.cpp ../../core/src/algorithm.cpp ../../core/src/parallel.cpp)
+add_executable(geneDART geneDART.cpp options.cpp gdApp.cpp data.cpp ../../core/src/networks.cpp ../../core/src/algorithm.cpp ../../core/src/parallel.cpp)
 target_link_libraries(geneDART ${UPCXX_LIBRARIES})
+
+add_executable(cacheDAGs cacheDAGs.cpp options.cpp data.cpp ../../core/src/networks.cpp ../../core/src/algorithm.cpp ../../core/src/parallel.cpp)
+target_link_libraries(cacheDAGs ${UPCXX_LIBRARIES})

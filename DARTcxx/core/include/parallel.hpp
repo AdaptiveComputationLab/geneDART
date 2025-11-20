@@ -138,9 +138,6 @@ namespace DART {
                 : m_MasterRank(MasterRank),
                   m_TaskCount(TaskCount),
                   m_Next({upcxx::new_<size_t>(0)}){}
-            ~AsyncTaskQueue(){
-                upcxx::delete_(*m_Next);
-            }
 
             upcxx::future<size_t> RequestNext(){
                 auto Work = [](DistObjSize& r_Next) -> size_t {
@@ -154,6 +151,11 @@ namespace DART {
                                          m_Next);
                 return Future;
             }
+
+            void Deactivate(){
+                upcxx::delete_(*m_Next);
+            }
+
     };
 
     struct LinearDomain {

@@ -61,11 +61,12 @@ def main():
     MakeAndResetDir(BinPath)
 
     Targets = ["app/src/geneDART",
+               "app/src/cacheDAGs",
                "test/src/testParallel",
                "test/src/testNetworks",
                "test/src/testAlgorithm",
                "test/src/testData"]
-    Parallel = [True, True, False, True, False]
+    Parallel = [True, True, True, False, True, False]
     for Tgt in Targets:
         BinName = Tgt.split("/")[-1]
         shutil.move(f"{BuildPath.absolute()}/{Tgt}", f"{BinPath.absolute()}/{BinName}")
