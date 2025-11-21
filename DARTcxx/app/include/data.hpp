@@ -16,6 +16,14 @@ namespace DART {
         ExprMap ExprA;
         ExprMap ExprB;
     };
+
+    struct SampleData {
+        double Alpha;
+        double Beta;
+        double Rho;
+        SampleData(double Alpha, double Beta, double Rho);
+    };
+
     size_t CheckExpressionHeader(const CSVRecord& Header);
     ExpressionData ReadExpressionFile(const std::string& FName,
             const PhenoLabels& PLabels);

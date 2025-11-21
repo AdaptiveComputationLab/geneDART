@@ -3,6 +3,7 @@
 #include "algorithm.hpp"
 #include "options.hpp"
 #include "networks.hpp"
+#include "rng.hpp"
 #include <string>
 
 /**
@@ -32,9 +33,35 @@ class GDApp {
         void ComputeDeltas();
 
         /**
+         *@brief estimates tau
+         * given a threshold percentage
+         */
+        void EstimateTau();
+
+        /**
          *@brief counts edge observations based on delta values
          */
         void ObserveEdges();
+
+        /**
+         *@brief writes the sampler input file (JSON)
+         */
+        void WriteSamplerInput();
+
+        /**
+         *@brief runs the STAN sampler binary
+         */
+        void RunSampler();
+
+        /**
+         * @brief cleans temporary generated files
+         */
+        void CleanUp();
+
+        /**
+         *@brief compute geneDART node and edge scores
+         */
+        void ComputeScores();
 
         /**
          *@brief logs a message on each rank
@@ -48,6 +75,7 @@ class GDApp {
     
     private:
         DART::DAG ReadCachedDAG(std::string FName);
+        void CheckArgs();
     private:
         Options m_Opt;
         DART::ExpressionData m_Expr;
@@ -55,6 +83,10 @@ class GDApp {
         DART::Network m_Net;
         DART::AsyncMap<DART::Edge, double> m_Deltas;
         DART::AsyncMap<DART::Edge, DART::ObsRecord> m_EdgeObs;
+        std::unordered_map<DART::ObsRecord, int> m_RecordCounts;
+        double m_Tau;
+        RNG m_RNG;
+        std::vector<DART::SampleData> m_Samples;
 };
 
 Options HandleArgs(const int& argc, char** argv);

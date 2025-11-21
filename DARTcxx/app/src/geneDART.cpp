@@ -9,14 +9,19 @@ int main(int argc, char** argv){
 
     App.Log1(Opt.AsString());
     
-    //Read input data
     App.ReadDataFiles();
+    
     App.ComputeDeltas();
+    App.EstimateTau();
+    
     App.ObserveEdges();
+    
+    App.WriteSamplerInput();
+    App.RunSampler();
 
-    //TODO: Sampling
-    //TODO: Scoring
+    App.ComputeScores();
 
+    App.CleanUp();
     upcxx::finalize();
     return 0;
 }

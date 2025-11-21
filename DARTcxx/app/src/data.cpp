@@ -4,7 +4,17 @@
 #include <sstream>
 #include <stdexcept>
 
+bool IsComment(const std::string& Line){
+    if(Line.size() == 0) return false;
+    if(Line[0] == '#') return true;
+    return false;
+}
+
 namespace DART {
+
+    SampleData::SampleData(double a, double b, double r) :
+        Alpha(a), Beta(b), Rho(r){}
+
     std::vector<CSVRecord> ReadCSV(std::string FName){
         std::vector<CSVRecord> Records;
 
@@ -14,6 +24,7 @@ namespace DART {
         }
         std::string line;
         while(std::getline(file,line)){
+            if(IsComment(line)) continue;
             std::istringstream iss(line);
             CSVRecord Record;
             while(iss.good()){

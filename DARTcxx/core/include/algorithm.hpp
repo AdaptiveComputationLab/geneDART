@@ -13,8 +13,11 @@ namespace DART {
         uint64_t ChangeCount;
         uint64_t SameCount;
         ObsRecord& operator+=(const ObsRecord& Other);
+        bool operator==(const ObsRecord& other) const{
+            return((ChangeCount == other.ChangeCount) && (SameCount == other.SameCount));
+        }
 
-        UPCXX_SERIALIZED_VALUES(ChangeCount, SameCount)
+        UPCXX_SERIALIZED_FIELDS(ChangeCount, SameCount)
     };
 
     /**
