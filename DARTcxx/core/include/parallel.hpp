@@ -91,6 +91,15 @@ namespace DART {
                 upcxx::barrier();
             }
 
+            upcxx::future<bool> Contains(const K& Key){
+                int TargetRank = KeyToRank(Key);
+                auto Work = [](DistObjMap<K, V>& r_Map, const K& r_Key) -> bool {
+                    return r_Map->find(r_Key) != r_Map->end();
+                };
+                auto Future = upcxx::rpc(TargetRank, Work, m_DistMap, Key);
+                return Future;
+            }
+
             upcxx::future<> Insert(const K& Key, const V& Value){
                 int TargetRank = KeyToRank(Key);
                 auto Work = [](DistObjMap<K, V>& r_Map, const K& r_Key, const V& r_Value){
@@ -110,13 +119,6 @@ namespace DART {
             }
 
             upcxx::future<> Inc(const K& Key, const V& IncValue){
-
-                //I would like to do this runtime check,
-                //but the ObsRecord struct is not arithmetic!! KL (2025-11-18)
-                //if(!std::is_arithmetic_v<V>){
-                //    throw std::invalid_argument("tried to increment with a non-numeric value type");
-                //}
-
                 int TargetRank = KeyToRank(Key);
                 auto Work = [](DistObjMap<K, V>& r_Map, const K& r_Key, const V& r_Value){
                     if(r_Map->find(r_Key) == r_Map->end()) r_Map->insert({r_Key, r_Value});
@@ -125,6 +127,39 @@ namespace DART {
                 auto Future = upcxx::rpc(TargetRank, Work, m_DistMap, Key, IncValue);
                 return Future;
             }
+
+            std::unordered_map<K, V> Collapse(){
+                std::unordered_map<K, V> Result;
+                if(upcxx::rank_me() == 0){
+                    std::unordered_set<K> AllKeys;
+                    auto RootFuture = upcxx::make_future();
+                    auto Work = [](DistObjMap<K, V>& r_Map) -> std::vector<K> {
+                        std::vector<K> r_Keys;
+                        r_Keys.reserve(r_Map->size());
+                        for(const auto& [Key, Value] : (*r_Map)){
+                            r_Keys.push_back(Key);
+                        }
+                        return r_Keys;
+                    };
+                    for(int ri = 0; ri < upcxx::rank_n(); ri++){
+                        auto Future = upcxx::rpc(ri, Work, m_DistMap).then(
+                            [&AllKeys](std::vector<K> r_Keys){
+                                for(const auto& r_Key : r_Keys)
+                                    AllKeys.insert(r_Key);
+                            });
+                        RootFuture = upcxx::when_all(RootFuture, Future);
+                    }
+                    RootFuture.wait();
+
+                    for(const auto& Key : AllKeys){
+                        auto Val = At(Key).wait();
+                        Result.insert({Key, Val});
+                    }
+                }
+                upcxx::barrier();
+                return Result;
+            }
+
     };
 
     typedef upcxx::dist_object<upcxx::global_ptr<size_t>> DistObjSize;

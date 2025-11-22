@@ -161,6 +161,44 @@ bool TestCountObservations(){
     return true;
 }
 
+bool TestCentrality(){
+    //       < - b<-\
+    // a <- |        -- d
+    //      < - c<-/
+    //
+    DART::DAG PrevDAG;
+
+    std::unordered_set<std::string> APrev;
+    std::unordered_set<std::string> BPrev = {"A"};
+    std::unordered_set<std::string> CPrev = {"A"};
+    std::unordered_set<std::string> DPrev = {"B", "C"};
+    PrevDAG.insert({"A", APrev});
+    PrevDAG.insert({"B", BPrev});
+    PrevDAG.insert({"C", CPrev});
+    PrevDAG.insert({"D", DPrev});
+
+    DART::AsyncMap<std::string, double> Centrality;
+    Centrality.Activate();
+
+    if(upcxx::rank_me() == 0){
+        DART::NodeCentrality(PrevDAG, "D", Centrality).wait();
+    }
+    upcxx::barrier();
+
+    if(upcxx::rank_me() == 0){
+        double ACentr = Centrality.At("A").wait();
+        double BCentr = Centrality.At("B").wait();
+        double CCentr = Centrality.At("C").wait();
+        double DCentr = Centrality.At("D").wait();
+        std::cout << "cent(A) = " << ACentr << std::endl;
+        std::cout << "cent(B) = " << BCentr << std::endl;
+        std::cout << "cent(C) = " << CCentr << std::endl;
+        std::cout << "cent(D) = " << DCentr << std::endl;
+    }
+
+    upcxx::barrier();
+    return true;
+}
 int main(){
     upcxx::init();
     bool Result;
@@ -188,6 +226,14 @@ int main(){
         upcxx::barrier();
     }
 
+    upcxx::barrier();
+    Result = TestCentrality();
+    for(upcxx::intrank_t i = 0; i < upcxx::rank_n(); i++){
+        if(upcxx::rank_me() == i){
+            ReportResult(Result, "TestCentrality()_"+std::to_string(i));
+        }
+        upcxx::barrier();
+    }
 
     upcxx::finalize();
     return 0;

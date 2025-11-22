@@ -28,19 +28,19 @@ double CalcQ(double Rho,
 
 Options HandleArgs(const int &argc, char **argv){
     Options Opt;
-    Opt.AddString("expr", "e", "");
-    Opt.AddString("pheno", "p", "");
-    Opt.AddString("network", "n", "");
-    Opt.AddString("sampler", "s", "");
-    Opt.AddString("edgeOut", "eo", "");
-    Opt.AddString("nodeOut", "no", "");
-    Opt.AddDouble("threshold", "t", "99.0");
-    Opt.AddDouble("tauSampleSize", "ts", "0.1");
-    Opt.AddInt("bayes", "b", "4");
-    Opt.AddInt("threads", "th", "1");
-    Opt.AddInt("chains", "c", "4");
-    Opt.AddInt("seed", "sd", "0");
-    Opt.AddString("DAGdir", "d", "");
+    Opt.AddString("expr", "e", "", "path to expression file (CSV)", true);
+    Opt.AddString("pheno", "p", "", "path to phenotype label file (CSV)", true);
+    Opt.AddString("network", "n", "", "path to network file (CSV)", true);
+    Opt.AddString("sampler", "s", "", "path to sampler to use (executable)", true);
+    Opt.AddString("edgeOut", "eo", "", "path to output edge scores (CSV)", true);
+    Opt.AddString("nodeOut", "no", "", "path to output node scores (CSV)", true);
+    Opt.AddDouble("threshold", "t", "99.0", "pct cutoff to determine changed paths");
+    Opt.AddDouble("tauSampleSize", "ts", "0.1", "fraction of node pairs to use to estimate tau");
+    Opt.AddInt("bayes", "b", "4", "number of bayes samples to estimate functions");
+    Opt.AddInt("threads", "th", "1", "threads to use in the sampler");
+    Opt.AddInt("chains", "c", "4", "chains to run with the sampler");
+    Opt.AddInt("seed", "sd", "0", "rng seed. 0 generates one automatically");
+    Opt.AddString("DAGdir", "d", "", "if set, use precomputed and cached DAGs at this directory");
     Opt.ParseArgs(argc, argv);
     return Opt;
 }
@@ -358,10 +358,13 @@ void GDApp::ComputeScores(){
     //score maps
     std::unordered_map<std::string, double> NodeExistMap;
     std::unordered_map<DART::Edge, double> EdgeExistMap;
+    std::unordered_map<std::string, double> NodeCentrMap;
 
     for(int i = 0; i < m_Opt.GetInt("bayes"); i++){
+        Log1("bayes sample " + std::to_string(i) + " of " + std::to_string(m_Opt.GetInt("bayes")));
         std::vector<size_t> EdgeIndeces;
         if(upcxx::rank_me() == 0){
+            DART::NodeSet SeenThisSample;
             DART::SampleData Sample = m_Samples[m_RNG.RandInt(0, m_Samples.size()-1)];
             size_t EdgeIdx = 0;
             for(const auto& Edge : EdgeVec){
@@ -373,8 +376,14 @@ void GDApp::ComputeScores(){
                         Rec.SameCount);
                 if(m_RNG.RandDouble(0.0, 1.0) < Q){
                     EdgeIndeces.push_back(EdgeIdx);
-                    NodeExistMap[Edge.NodeA] += 1.0;
-                    NodeExistMap[Edge.NodeB] += 1.0;
+                    if(SeenThisSample.find(Edge.NodeA) == SeenThisSample.end()){
+                        NodeExistMap[Edge.NodeA] += 1.0;
+                        SeenThisSample.insert(Edge.NodeA);
+                    }
+                    if(SeenThisSample.find(Edge.NodeB) == SeenThisSample.end()){
+                        NodeExistMap[Edge.NodeB] += 1.0;
+                        SeenThisSample.insert(Edge.NodeB);
+                    }
                     EdgeExistMap[Edge] += Q;
                 }
                 EdgeIdx++;
@@ -397,7 +406,42 @@ void GDApp::ComputeScores(){
         }
 
         //Centrality scores
+        //TODO: I'm not sure if this is working, try to use the output Edge Qs to compute
+        // centralities on sampled networks the old fashioned way and see how the vals compare
+        double Paths = 0.0;
+        DART::AsyncMap<std::string, double> Centrality;
+        Centrality.Activate();
+        std::vector<std::string> SampledNodes = SampledNet.GetNodeVector();
+        upcxx::barrier();
+        DART::AsyncTaskQueue Tasks(0, SampledNodes.size());
+        upcxx::future<> CentrFuture = upcxx::make_future();
+        while(true){
+            size_t MyTask = Tasks.RequestNext().wait();
+            if(MyTask >= SampledNodes.size()) break;
 
+            std::string Source = SampledNodes[MyTask];
+            DART::DAG Prev = DART::BFS(SampledNet, Source);
+            for(int ti = MyTask + 1; ti < SampledNodes.size(); ti++){
+                std::string Target = SampledNodes[ti];
+                if(Target == Source) continue;
+                if(Prev.find(Target) == Prev.end()) continue;
+                Paths += 1.0;
+                auto Fut = DART::NodeCentrality(Prev,
+                        Target,
+                        Centrality);
+                CentrFuture = upcxx::when_all(CentrFuture, Fut);
+                upcxx::progress();
+            }
+        }
+        CentrFuture.wait();
+        upcxx::barrier();
+        Paths = upcxx::reduce_one(Paths,
+                upcxx::op_fast_add, 0).wait();
+        auto Collapsed = Centrality.Collapse();
+        for(const auto& [Key, Value] : Collapsed){
+            NodeCentrMap[Key] += Value/Paths;
+        }
+        Tasks.Deactivate();
     }
 
     //write scores to CSVs
@@ -418,6 +462,31 @@ void GDApp::ComputeScores(){
         DART::WriteCSV(EdgeRecords, m_Opt.GetString("edgeOut"));
     }
 
+    std::vector<DART::CSVRecord> NodeRecords;
+    if(upcxx::rank_me() == 0){
+        DART::CSVRecord NodeHeader = {"node", "gdCentrality", "nodeQ"};
+        NodeRecords.push_back(NodeHeader);
+        for(const auto& Node : NodeVector){
+            double Cent = 0.0;
+            double NodeQ = 0.0;
+            if(NodeCentrMap.find(Node) != NodeCentrMap.end()){
+                Cent = NodeCentrMap.at(Node);
+            }
+            if(NodeExistMap.find(Node) != NodeExistMap.end()){
+                NodeQ = NodeExistMap.at(Node) / static_cast<double>(m_Opt.GetInt("bayes"));
+            }
+            std::ostringstream oss;
+            oss.precision(15);
+            oss << std::fixed << Cent;
+            auto CentrString = oss.str();
+
+            oss = std::ostringstream();
+            oss << std::fixed << NodeQ;
+            auto NodeQString = oss.str();
+            NodeRecords.push_back({Node, CentrString, NodeQString});
+        }
+        DART::WriteCSV(NodeRecords, m_Opt.GetString("nodeOut"));
+    }
     upcxx::barrier();
 }
 

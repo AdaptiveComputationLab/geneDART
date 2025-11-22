@@ -5,6 +5,7 @@ import sys
 
 n = int(sys.argv[1])
 p = float(sys.argv[2])
+a = float(sys.argv[3])
 
 ### generate a random network
 G = nx.erdos_renyi_graph(n, p)
@@ -25,7 +26,7 @@ with open("testExpr.csv", "w") as fp:
     fp.write("{}\n".format(headerstr))
     for i in range(len(node_list)):
         expr = np.random.random(size=(2*num_samples))
-        if np.random.random() < 0.01:
+        if np.random.random() < a:
             expr[num_samples:] = np.array([10.0]*num_samples)
             print(i)
         expr = list(expr)
@@ -38,4 +39,3 @@ with open("testPheno.csv", "w") as fp:
     lineA = ",".join(["sample_{}".format(x) for x in range(num_samples)])
     lineB = ",".join(["sample_{}".format(x) for x in range(num_samples, 2*num_samples)])
     fp.write("{}\n{}\n".format(lineA, lineB))
-

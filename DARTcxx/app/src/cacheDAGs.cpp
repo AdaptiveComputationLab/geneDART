@@ -10,20 +10,13 @@ bool inline Root(){
 int main(int argc, char** argv){
     upcxx::init();
     Options Opt;
-    Opt.AddString("network","n","");
-    Opt.AddString("outputDir","o","");
+    Opt.AddString("network","n","",
+            "path to network file (CSV)",
+            true);
+    Opt.AddString("outputDir","o","",
+            "path to an output directory to store DAGs",
+            true);
     Opt.ParseArgs(argc, argv);
-
-    if(Opt.GetString("network").size() == 0){
-        if(Root())    
-            std::cout << "must provide a path to a network file" << std::endl;
-        exit(0);
-    }
-    if(Opt.GetString("outputDir").size() == 0){
-        if(Root())
-            std::cout << "must provide a path to an output directory" << std::endl;
-        exit(0);
-    }
 
     DART::Network Net = DART::ReadNetworkFile(Opt.GetString("network"));
     const std::vector<std::string>& NodeVector = Net.GetNodeVector();

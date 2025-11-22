@@ -131,4 +131,36 @@ namespace DART {
         NodeSet Expanded;
         return ExpandAndInc(Target, Prev, RecordUpdate, EdgeObs, Expanded);
     }
+
+    upcxx::future<> NodeCentralityExpand(const std::string& CurrentNode,
+            const DAG& Prev,
+            AsyncMap<std::string, double>& Centrality,
+            NodeSet& Expanded){
+        upcxx::future<> RootFuture = upcxx::make_future();
+
+        Expanded.insert(CurrentNode);
+        NodeSet PrevNodes = Prev.at(CurrentNode);        
+        for(const auto& Nbr : PrevNodes){
+            auto Future = Centrality.Inc(Nbr, 1.0);
+            RootFuture = upcxx::when_all(RootFuture, Future);
+            if(Expanded.find(Nbr) == Expanded.end()){
+                auto SubFuture = NodeCentralityExpand(Nbr, Prev, Centrality, Expanded);
+                RootFuture = upcxx::when_all(RootFuture, SubFuture);
+            }
+        }
+        return RootFuture;
+    }
+
+    upcxx::future<> NodeCentrality(const DAG &Prev,
+            const std::string &Target,
+            AsyncMap<std::string, double> &Centrality){
+        if(Prev.find(Target) == Prev.end()){
+            throw std::invalid_argument("attempted to traverse with non-existent source");
+        }
+        NodeSet Expanded;
+        auto Future = Centrality.Inc(Target, 1.0);
+        auto SubFuture = NodeCentralityExpand(Target, Prev, Centrality, Expanded);
+        return upcxx::when_all(Future, SubFuture);
+    }
+
 }
