@@ -351,11 +351,14 @@ void GDApp::ComputeScores(){
     for(int i = 0; i < NodeVector.size(); i++){
         for(int j = i+1; j < NodeVector.size(); j++){
             DART::Edge EdgeK(NodeVector[i], NodeVector[j]);
-            if(m_Net.HasEdge(NodeVector[i],NodeVector[j])){
+            bool InNet = m_Net.HasEdge(NodeVector[i], NodeVector[j]);
+            bool HasRec = m_EdgeObs.Contains({NodeVector[i], NodeVector[j]}).wait();
+            if(InNet && HasRec){
                 EdgeVec.emplace_back(NodeVector[i], NodeVector[j]);
             }
         }
     }
+    upcxx::barrier();
 
     //score maps
     std::unordered_map<std::string, double> NodeExistMap;
