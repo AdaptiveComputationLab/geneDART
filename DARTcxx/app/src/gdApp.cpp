@@ -145,6 +145,7 @@ void GDApp::ObserveEdges(){
             std::string Target = NodeVector[j];
             if(Target == Source) continue;
             if(PrevDAG.find(Target) == PrevDAG.end()) continue;
+            if(!m_Deltas.Contains(DART::Edge(Target, Source)).wait()) continue;
             double Delta = m_Deltas.At(DART::Edge(Target, Source)).wait();
             DART::ObsRecord Update;
             if(Delta > m_Tau){
