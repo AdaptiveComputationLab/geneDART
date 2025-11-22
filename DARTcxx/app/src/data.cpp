@@ -145,7 +145,8 @@ namespace DART {
                 Net.AddNode(Records[i][0]);
             if(!Net.HasNode(Records[i][1]))
                 Net.AddNode(Records[i][1]);
-            Net.AddEdge(Records[i][0], Records[i][1]);
+            if(!Net.HasEdge(Records[i][0], Records[i][1]))
+                Net.AddEdge(Records[i][0], Records[i][1]);
         }
 
         return Net;
