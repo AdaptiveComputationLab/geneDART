@@ -162,43 +162,62 @@ bool TestCountObservations(){
 }
 
 bool TestCentrality(){
-    //       < - b<-\
-    // a <- |        -- d
-    //      < - c<-/
-    //
-    DART::DAG PrevDAG;
-
-    std::unordered_set<std::string> APrev;
-    std::unordered_set<std::string> BPrev = {"A"};
-    std::unordered_set<std::string> CPrev = {"A"};
-    std::unordered_set<std::string> DPrev = {"B", "C"};
-    PrevDAG.insert({"A", APrev});
-    PrevDAG.insert({"B", BPrev});
-    PrevDAG.insert({"C", CPrev});
-    PrevDAG.insert({"D", DPrev});
+    DART::Network Net;
+    Net.AddNode("A");
+    Net.AddNode("B");
+    Net.AddNode("C");
+    Net.AddNode("D");
+    Net.AddNode("E");
+    Net.AddNode("F");
+    Net.AddNode("G");
+    Net.AddEdge("A", "B");
+    Net.AddEdge("B", "C");
+    Net.AddEdge("B", "D");
+    Net.AddEdge("D", "E");
+    Net.AddEdge("E", "F");
+    Net.AddEdge("E", "G");
 
     DART::AsyncMap<std::string, double> Centrality;
     Centrality.Activate();
 
-    if(upcxx::rank_me() == 0){
-        DART::NodeCentrality(PrevDAG, "D", Centrality).wait();
+    // Compute centrality for all nodes in the network using AsyncTaskQueue
+    const std::vector<std::string>& Nodes = Net.GetNodeVector();
+    size_t TaskCount = Nodes.size();
+    DART::AsyncTaskQueue Tasks(0, TaskCount);
+
+    upcxx::barrier();
+    auto RootFuture = upcxx::make_future();
+    while(true){
+        size_t MyTask = Tasks.RequestNext().wait();
+        if(MyTask >= TaskCount) break;
+
+        std::string Source = Nodes[MyTask];
+        DART::DAG NodeDAG = DART::BFS(Net, Source);
+
+        for(size_t j = MyTask + 1; j < TaskCount; j++){
+            std::string Target = Nodes[j];
+            std::unordered_map<std::string, double> CentrTerm = DART::ComputeCentrTerm(NodeDAG,
+                    Source, Target);
+            for(const auto& [Node, Centr] : CentrTerm){
+                RootFuture = upcxx::when_all(RootFuture, Centrality.Inc(Node, Centr));
+            }
+        }
     }
+    RootFuture.wait();
+    Tasks.Deactivate();
     upcxx::barrier();
 
+    std::unordered_map<std::string, double> CollapsedCentrality = Centrality.Collapse();
     if(upcxx::rank_me() == 0){
-        double ACentr = Centrality.At("A").wait();
-        double BCentr = Centrality.At("B").wait();
-        double CCentr = Centrality.At("C").wait();
-        double DCentr = Centrality.At("D").wait();
-        std::cout << "cent(A) = " << ACentr << std::endl;
-        std::cout << "cent(B) = " << BCentr << std::endl;
-        std::cout << "cent(C) = " << CCentr << std::endl;
-        std::cout << "cent(D) = " << DCentr << std::endl;
+        for(const auto& [Node, Centr] : CollapsedCentrality){
+            LogMsg("Centrality(" + Node + ") = " + std::to_string(Centr));
+        }
     }
 
     upcxx::barrier();
     return true;
 }
+
 int main(){
     upcxx::init();
     bool Result;

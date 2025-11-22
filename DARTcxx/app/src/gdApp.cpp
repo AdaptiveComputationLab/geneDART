@@ -398,17 +398,14 @@ void GDApp::ComputeScores(){
 
         DART::Network SampledNet;
         for(size_t ei = 0; ei < EdgeIndeces.size(); ei++){
-            std::string NodeA = EdgeVec[ei].NodeA;
-            std::string NodeB = EdgeVec[ei].NodeB;
+            std::string NodeA = EdgeVec[EdgeIndeces[ei]].NodeA;
+            std::string NodeB = EdgeVec[EdgeIndeces[ei]].NodeB;
             if(!SampledNet.HasNode(NodeA)) SampledNet.AddNode(NodeA);
             if(!SampledNet.HasNode(NodeB)) SampledNet.AddNode(NodeB);
             SampledNet.AddEdge(NodeA ,NodeB);
         }
 
         //Centrality scores
-        //TODO: I'm not sure if this is working, try to use the output Edge Qs to compute
-        // centralities on sampled networks the old fashioned way and see how the vals compare
-        double Paths = 0.0;
         DART::AsyncMap<std::string, double> Centrality;
         Centrality.Activate();
         std::vector<std::string> SampledNodes = SampledNet.GetNodeVector();
@@ -425,23 +422,22 @@ void GDApp::ComputeScores(){
                 std::string Target = SampledNodes[ti];
                 if(Target == Source) continue;
                 if(Prev.find(Target) == Prev.end()) continue;
-                Paths += 1.0;
-                auto Fut = DART::NodeCentrality(Prev,
-                        Target,
-                        Centrality);
-                CentrFuture = upcxx::when_all(CentrFuture, Fut);
+                std::unordered_map<std::string, double> CentrTerm =
+                    DART::ComputeCentrTerm(Prev, Source, Target);
+                for(const auto& [Node, Centr] : CentrTerm){
+                    CentrFuture = upcxx::when_all(CentrFuture, Centrality.Inc(Node, Centr));
+                }
                 upcxx::progress();
             }
         }
         CentrFuture.wait();
+        Tasks.Deactivate();
         upcxx::barrier();
-        Paths = upcxx::reduce_one(Paths,
-                upcxx::op_fast_add, 0).wait();
         auto Collapsed = Centrality.Collapse();
         for(const auto& [Key, Value] : Collapsed){
-            NodeCentrMap[Key] += Value/Paths;
+            NodeCentrMap[Key] += Value;
         }
-        Tasks.Deactivate();
+        upcxx::barrier();
     }
 
     //write scores to CSVs

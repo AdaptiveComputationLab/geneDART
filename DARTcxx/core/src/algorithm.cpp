@@ -132,35 +132,39 @@ namespace DART {
         return ExpandAndInc(Target, Prev, RecordUpdate, EdgeObs, Expanded);
     }
 
-    upcxx::future<> NodeCentralityExpand(const std::string& CurrentNode,
-            const DAG& Prev,
-            AsyncMap<std::string, double>& Centrality,
-            NodeSet& Expanded){
-        upcxx::future<> RootFuture = upcxx::make_future();
 
-        Expanded.insert(CurrentNode);
-        NodeSet PrevNodes = Prev.at(CurrentNode);        
-        for(const auto& Nbr : PrevNodes){
-            auto Future = Centrality.Inc(Nbr, 1.0);
-            RootFuture = upcxx::when_all(RootFuture, Future);
-            if(Expanded.find(Nbr) == Expanded.end()){
-                auto SubFuture = NodeCentralityExpand(Nbr, Prev, Centrality, Expanded);
-                RootFuture = upcxx::when_all(RootFuture, SubFuture);
-            }
+
+    void CentrExpand(const DAG& Prev,
+            const std::string& Current,
+            std::unordered_map<std::string,double>& Result,
+            double& NumPaths){
+        Result[Current] += 1.0;
+        auto PrevNodes = Prev.at(Current);
+        for(const auto& PrevNode : PrevNodes){
+            NumPaths++;
+            CentrExpand(Prev,
+                    PrevNode,
+                    Result,
+                    NumPaths);
         }
-        return RootFuture;
     }
-
-    upcxx::future<> NodeCentrality(const DAG &Prev,
-            const std::string &Target,
-            AsyncMap<std::string, double> &Centrality){
-        if(Prev.find(Target) == Prev.end()){
-            throw std::invalid_argument("attempted to traverse with non-existent source");
+    std::unordered_map<std::string, double> ComputeCentrTerm(const DAG& Prev,
+            const std::string& Source,
+            const std::string& Target){
+        if(Prev.find(Source) == Prev.end()){
+            throw std::invalid_argument("DAG did not have Source");
         }
-        NodeSet Expanded;
-        auto Future = Centrality.Inc(Target, 1.0);
-        auto SubFuture = NodeCentralityExpand(Target, Prev, Centrality, Expanded);
-        return upcxx::when_all(Future, SubFuture);
+        std::unordered_map<std::string, double> Result;
+        if(Prev.find(Target) == Prev.end()){
+            return Result;
+        }
+        double NumPaths = 1.0;
+        CentrExpand(Prev, Target, Result, NumPaths);
+        for(auto& [Node, Centr] : Result){
+            Result[Node] = Result[Node] / NumPaths;
+        }
+
+        return Result;
     }
 
 }

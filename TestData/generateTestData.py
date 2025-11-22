@@ -1,11 +1,20 @@
 import pandas as pd
 import networkx as nx
 import numpy as np
-import sys
+import argparse
 
-n = int(sys.argv[1])
-p = float(sys.argv[2])
-a = float(sys.argv[3])
+# Parse command line arguments
+parser = argparse.ArgumentParser(
+    description='Generate test data for DART: random network, expression data, and phenotype labels.'
+)
+parser.add_argument('-n', '--nodes', type=int, required=True, help='Number of nodes in the network')
+parser.add_argument('-p', '--edgeProb', type=float, required=True, help='Edge probability for Erdos-Renyi graph (0.0-1.0)')
+parser.add_argument('-a', '--changeProb', type=float, required=True, help='Change probability for expression data (0.0-1.0)')
+
+args = parser.parse_args()
+n = args.nodes
+p = args.edgeProb
+a = args.changeProb
 
 ### generate a random network
 G = nx.erdos_renyi_graph(n, p)

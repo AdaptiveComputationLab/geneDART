@@ -7,12 +7,12 @@ bool TestReadCSV(){
         LogMsg("expected Records[0][0] to be node, got " + Records[0][0]);
         return false;
     }
-    if(Records[0][1] != "nodeQ"){
-        LogMsg("expected Records[0][1] to be nodeQ, got " + Records[0][1]);
+    if(Records[0][1] != "gdCentrality"){
+        LogMsg("expected Records[0][1] to be gdCentrality, got " + Records[0][1]);
         return false;
     }
-    if(Records[0][2] != "nodeCentrality"){
-        LogMsg("expected Records[0][2] to be nodeCentrality, got " + Records[0][2]);
+    if(Records[0][2] != "nodeQ"){
+        LogMsg("expected Records[0][2] to be nodeQ, got " + Records[0][2]);
         return false;
     }
     return true;

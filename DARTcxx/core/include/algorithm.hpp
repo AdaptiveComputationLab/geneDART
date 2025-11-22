@@ -55,16 +55,15 @@ namespace DART {
             AsyncMap<Edge, ObsRecord>& EdgeObs);
 
     /**
-     *@brief traverse a DAG starting from the Target node and compute node centrality
+     *@brief traverse a DAG (from BFS at the Source) starting from the Target node and compute node centrality
      *@param Prev the input DAG
+     *@param Source the source node
      *@param Target the target node
-     *@param an AsyncMap of node name (std::string) -> double (passed by ref)
-     *@return a upcxx::future<> for awaiting completion of centrality counting
+     *@return an unordered_map (std::string -> double) of running centrality
      */
-    upcxx::future<> NodeCentrality(const DAG& Prev,
-            const std::string& Target,
-            AsyncMap<std::string, double>& Centrality);
-
+    std::unordered_map<std::string, double> ComputeCentrTerm(const DAG& Prev,
+            const std::string& Source,
+            const std::string& Target);
 }
 
 //std specialization hash functions
