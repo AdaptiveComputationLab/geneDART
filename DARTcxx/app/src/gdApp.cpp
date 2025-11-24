@@ -270,7 +270,7 @@ void GDApp::EstimateTau(){
         size_t MyTask = Tasks.RequestNext().wait();
         if(MyTask >= SampleSize) break;
         if(upcxx::rank_me() == 0){
-            if(MyTask - LastProgress > 500){
+            if(MyTask - LastProgress > 2000){
                 double Progress = static_cast<double>(MyTask);
                 double Total = static_cast<double>(SampleSize);
                 std::cout << "[PROGRESS]: " << 100.0*Progress/Total << std::endl;
