@@ -63,8 +63,18 @@ void DART::Network::AddEdge(const std::string& NodeAName,
     m_Adjacencies[NodeBName].insert(NodeAName);
 }
 
-const std::vector<std::string>& DART::Network::GetNodeVector() const {
+std::vector<std::string> DART::Network::GetNodeVector() const {
     return m_NodeVector;
+}
+
+std::vector<DART::Edge> DART::Network::GetEdgeVector() const {
+    std::vector<DART::Edge> Result;
+    for(size_t i = 0; i < m_NodeVector.size(); i++){
+        for(size_t j = i+1; j < m_NodeVector.size(); j++){
+            Result.emplace_back(m_NodeVector[i], m_NodeVector[j]);
+        }
+    }
+    return Result;
 }
 
 const DART::NodeSet& DART::Network::GetNeighbors(const std::string& NodeName) const {

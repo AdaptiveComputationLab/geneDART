@@ -36,8 +36,10 @@ namespace DART {
             void AddNode(const std::string& NodeName);
             void AddEdge(const std::string& NodeAName,
                          const std::string& NodeBName);
-            const std::vector<std::string>& GetNodeVector() const;
+            std::vector<std::string> GetNodeVector() const;
+            std::vector<Edge> GetEdgeVector() const;
             const NodeSet& GetNeighbors(const std::string& NodeName) const;
+
         private:
             NodeSet m_Nodes;
             std::vector<std::string> m_NodeVector;

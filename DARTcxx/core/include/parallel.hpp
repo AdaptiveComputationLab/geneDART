@@ -118,6 +118,17 @@ namespace DART {
                 return Future;
             }
 
+
+            upcxx::future<V> AtDef(const K& Key, const V& Def){
+                int TargetRank = KeyToRank(Key);
+                auto Work = [](DistObjMap<K, V>& r_Map, const K& r_Key, const V& r_Def) -> V {
+                    if(r_Map->find(r_Key) == r_Map->end()) return r_Def;
+                    return r_Map->at(r_Key);
+                };
+                auto Future = upcxx::rpc(TargetRank, Work, m_DistMap, Key, Def);
+                return Future;
+            }
+
             upcxx::future<> Inc(const K& Key, const V& IncValue){
                 int TargetRank = KeyToRank(Key);
                 auto Work = [](DistObjMap<K, V>& r_Map, const K& r_Key, const V& r_Value){
@@ -173,6 +184,14 @@ namespace DART {
                 : m_MasterRank(MasterRank),
                   m_TaskCount(TaskCount),
                   m_Next({upcxx::new_<size_t>(0)}){}
+
+            size_t MasterCheck() {
+                if(upcxx::rank_me() != m_MasterRank){
+                    throw std::runtime_error("only the master rank can \
+                            locally check task progress");
+                }
+                return (*m_Next->local());
+            }
 
             upcxx::future<size_t> RequestNext(){
                 auto Work = [](DistObjSize& r_Next) -> size_t {

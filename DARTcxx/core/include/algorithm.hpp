@@ -54,6 +54,16 @@ namespace DART {
             const ObsRecord& RecordUpdate,
             AsyncMap<Edge, ObsRecord>& EdgeObs);
 
+
+    /**
+     *@brief traverse a DAG starting from the Target node and record visited edges
+     *@param Prev the input DAG
+     *@param Target the target node
+     *@return Result a std::vector of DART:Edge
+     */
+    std::vector<Edge> TraverseAll(const DAG& Prev,
+            const std::string& Target);
+
     /**
      *@brief traverse a DAG (from BFS at the Source) starting from the Target node and compute node centrality
      *@param Prev the input DAG

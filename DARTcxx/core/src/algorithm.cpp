@@ -167,4 +167,20 @@ namespace DART {
         return Result;
     }
 
+    void EdgeExpand(const DAG& Prev,
+            const std::string& Current,
+            std::vector<Edge>& EdgesSeen){
+        auto PrevNodes = Prev.at(Current);
+        for(const auto& PrevNode : PrevNodes){
+            EdgesSeen.emplace_back(Current, PrevNode);
+            EdgeExpand(Prev, PrevNode, EdgesSeen);
+        }
+    }
+    std::vector<Edge> TraverseAll(const DAG& Prev,
+            const std::string& Target){
+        std::vector<Edge> EdgesSeen;
+        EdgeExpand(Prev, Target, EdgesSeen);
+        return EdgesSeen;
+    }
+
 }
