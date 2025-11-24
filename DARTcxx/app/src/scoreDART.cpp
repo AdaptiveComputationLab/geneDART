@@ -106,7 +106,7 @@ int main(int argc, char** argv){
         oss << std::fixed << std::setprecision(10) << NodeProb;
         oss1 << std::fixed << std::setprecision(10) << NodeCentr;
         std::string NodeProbStr = oss.str();
-        std::string NodeCentrStr = oss.str();
+        std::string NodeCentrStr = oss1.str();
         OutputRecords.push_back(std::vector<std::string>{Node, NodeProbStr, NodeCentrStr});
     }
 
