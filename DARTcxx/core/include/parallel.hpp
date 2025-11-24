@@ -91,6 +91,10 @@ namespace DART {
                 upcxx::barrier();
             }
 
+            std::unordered_map<K, V> GetLocalMap() const {
+                return (*m_DistMap);
+            }
+
             upcxx::future<bool> Contains(const K& Key){
                 int TargetRank = KeyToRank(Key);
                 auto Work = [](DistObjMap<K, V>& r_Map, const K& r_Key) -> bool {

@@ -161,30 +161,20 @@ void GDApp::ObserveEdges(){
     Tasks.Deactivate();
     upcxx::barrier();
 
-    Log1("collapsing record counts");
-    RootFuture = upcxx::make_future();
-    LastProgress = 0;
-    if(upcxx::rank_me() == 0){
-        for(size_t i = 0; i < NodeVector.size(); i++){
-            if(i - LastProgress > 100){
-                double Progress = static_cast<double>(i);
-                double Total = static_cast<double>(NodeVector.size());
-                std::cout << "[PROGRESS]: " << 100.0*Progress/Total << std::endl;
-                LastProgress = i;
-            }
-            for(size_t j = i+1; j < NodeVector.size(); j++){
-                if(!m_Net.HasEdge(NodeVector[i],NodeVector[j])) continue;
-                DART::Edge EdgeK(NodeVector[i], NodeVector[j]);
-                auto Future = m_EdgeObs.AtDef(EdgeK, DART::ObsRecord{0, 0}).then(
-                    [this](DART::ObsRecord RecordVal){
-                        if(RecordVal.ChangeCount == 0 && RecordVal.SameCount == 0) return;
-                        this->m_RecordCounts[RecordVal]++;
-                    });
-                RootFuture = upcxx::when_all(RootFuture, Future);
-            }
-        }
+    Log1("collecting dist record counts");
+    DART::AsyncMap<DART::ObsRecord, int> DistRecords;
+    DistRecords.Activate();
+    //ensure everybody has activated the map
+    upcxx::barrier();
+    upcxx::future<> RecordFuture = upcxx::make_future();
+    for(const auto& [EdgeK, RecordV] : m_EdgeObs.GetLocalMap()){
+        RecordFuture = upcxx::when_all(RecordFuture,
+                DistRecords.Inc(RecordV, 1));
     }
-    RootFuture.wait();
+    RecordFuture.wait();
+    upcxx::barrier();
+    Log1("collapsing record counts");
+    m_RecordCounts = DistRecords.Collapse();
     upcxx::barrier();
 }
 
