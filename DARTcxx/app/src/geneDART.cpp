@@ -19,7 +19,7 @@ int main(int argc, char** argv){
     App.WriteSamplerInput();
     App.RunSampler();
 
-    App.ComputeScores();
+    App.WriteEdgeProbs();
 
     if(upcxx::rank_me() == 0){
         App.CleanUp();

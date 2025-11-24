@@ -59,10 +59,9 @@ class GDApp {
         void CleanUp();
 
         /**
-         *@brief compute geneDART node and edge scores
+         *@brief writes the edge probs to disk
          */
-        void ComputeScores();
-
+        void WriteEdgeProbs();
         /**
          *@brief logs a message on each rank
          */
@@ -75,7 +74,6 @@ class GDApp {
     
     private:
         DART::DAG ReadCachedDAG(std::string FName);
-        void CheckArgs();
     private:
         Options m_Opt;
         DART::ExpressionData m_Expr;

@@ -33,7 +33,6 @@ Options HandleArgs(const int &argc, char **argv){
     Opt.AddString("network", "n", "", "path to network file (CSV)", true);
     Opt.AddString("sampler", "s", "", "path to sampler to use (executable)", true);
     Opt.AddString("edgeOut", "eo", "", "path to output edge scores (CSV)", true);
-    Opt.AddString("nodeOut", "no", "", "path to output node scores (CSV)", true);
     Opt.AddDouble("threshold", "t", "99.0", "pct cutoff to determine changed paths");
     Opt.AddDouble("tauSampleSize", "ts", "0.1", "fraction of node pairs to use to estimate tau");
     Opt.AddInt("bayes", "b", "4", "number of bayes samples to estimate functions");
@@ -48,39 +47,7 @@ Options HandleArgs(const int &argc, char **argv){
 GDApp::GDApp(const Options& Opt) :
     m_Opt(Opt),
     m_RNG(Opt.GetInt("seed")) {
-    CheckArgs();
  }
-
-void GDApp::CheckArgs(){
-    bool Pass = true;
-    if(m_Opt.GetString("expr") == ""){
-        Log1("please provide an expression file (-e or --expr)");
-        Pass = false;
-    }
-    if(m_Opt.GetString("pheno") == ""){
-        Log1("please provide a pheno file (-p or --pheno)");
-        Pass = false;
-    }
-    if(m_Opt.GetString("network") == ""){
-        Log1("please provide a network file (-n or --network)");
-        Pass = false;
-    }
-    if(m_Opt.GetString("sampler") == ""){
-        Log1("please provide a sampler file (-s or --sampler)");
-        Pass = false;
-    }
-    if(m_Opt.GetString("edgeOut") == ""){
-        Log1("please provide an output edge file (-eo or --edgeOut)");
-        Pass = false;
-    }
-    if(m_Opt.GetString("nodeOut") == ""){
-        Log1("please provide an output node file (-no or --nodeOut)");
-        Pass = false;
-    }
-    if(!Pass){
-        exit(0);
-    }
-}
 
 void GDApp::ReadDataFiles(){
     Log1("Reading phenotype labels from " + m_Opt.GetString("pheno"));
@@ -371,7 +338,7 @@ void GDApp::RunSampler(){
             if(Name == "rates.2") SampleHeaderMap["alpha"] = hi;
         }
 
-        for(size_t ri = 1; ri < SampleRecords.size(); ri++){
+        for(size_t ri = SampleRecords.size() - m_Opt.GetInt("bayes"); ri < SampleRecords.size(); ri++){
             double rho = std::stod(SampleRecords[ri][SampleHeaderMap.at("rho")]);
             double alpha = std::stod(SampleRecords[ri][SampleHeaderMap.at("alpha")]);
             double beta = std::stod(SampleRecords[ri][SampleHeaderMap.at("beta")]);
@@ -380,58 +347,51 @@ void GDApp::RunSampler(){
     }
 }
 
-void GDApp::ComputeScores(){
-    Log1("computing scores");
-
-    std::vector<DART::Edge> EdgeVec = m_Net.GetEdgeVector();
-    std::vector<std::string> NodeVec = m_Net.GetNodeVector();
-
-    size_t TaskCount = static_cast<size_t>(m_Opt.GetInt("bayes"));
-    size_t LastProgress = 0;
-    DART::AsyncTaskQueue Tasks(0, TaskCount);
-    upcxx::barrier();
-    while(true){
-        //TODO: Same issue as above in ObserveEdges
-        if(upcxx::rank_me() == 0 && upcxx::rank_n() > 1){
-            size_t NextTask = Tasks.MasterCheck();
-            if(NextTask - LastProgress > 0){
-                double Progress = static_cast<double>(NextTask);
-                double Total = static_cast<double>(TaskCount);
-                std::cout << "[PROGRESS]: " << 100.0*Progress/Total << std::endl;
-                LastProgress = NextTask;
-            }
-            upcxx::progress();
-            if(NextTask >= TaskCount) break;
-            continue;
+void GDApp::WriteEdgeProbs(){
+    if(upcxx::rank_me() == 0){
+        std::vector<DART::CSVRecord> EdgeRecords;
+        DART::CSVRecord Header;
+        Header.push_back("nodeA");
+        Header.push_back("nodeB");
+        for(size_t i = 0; i < m_Samples.size(); i++){
+            Header.push_back("Q_" + std::to_string(i));
         }
-        size_t MyTask = Tasks.RequestNext().wait();
-        if(MyTask >= TaskCount) break;
 
-        DART::SampleData Sample = m_Samples[m_RNG.RandInt(0, m_Samples.size() - 1)];
-        DART::Network SampledNet;
-        upcxx::future<> SampleFuture = upcxx::make_future();
+        upcxx::future<> RootFuture = upcxx::make_future();
+        std::vector<DART::Edge> EdgeVec = m_Net.GetEdgeVector();
+        size_t Idx = 0;
+        size_t LastIdx = 0;
+        size_t Total = EdgeVec.size();
         for(const auto& EdgeK : EdgeVec){
-            auto ConsumeRecord = [&](DART::ObsRecord Record){
-                if(Record.ChangeCount == 0 && Record.SameCount == 0) return;
-                double Q = CalcQ(Sample.Rho,
+            auto Consume = [&](DART::ObsRecord Result){
+                if(Idx - LastIdx > 1000){
+                    std::cout << "[PROGRESS]: " << 100.0*static_cast<double>(Idx)/static_cast<double>(Total) << std::endl;
+                    LastIdx = Idx;
+                }
+                Idx++;
+                if(Result.ChangeCount == 0 && Result.SameCount == 0) return;
+                DART::CSVRecord CSVLine;
+                CSVLine.push_back(EdgeK.NodeA);
+                CSVLine.push_back(EdgeK.NodeB);
+                CSVLine.reserve(m_Samples.size());
+                for(const auto& Sample : m_Samples){
+                    double Q = CalcQ(Sample.Rho,
                             Sample.Alpha,
                             Sample.Beta,
-                            Record.ChangeCount,
-                            Record.SameCount);
-                if(m_RNG.RandDouble(0.0, 1.0) < Q){
-                    if(!SampledNet.HasNode(EdgeK.NodeA)) SampledNet.AddNode(EdgeK.NodeA);
-                    if(!SampledNet.HasNode(EdgeK.NodeB)) SampledNet.AddNode(EdgeK.NodeB);
-                    SampledNet.AddEdge(EdgeK.NodeA, EdgeK.NodeB);
+                            Result.ChangeCount,
+                            Result.SameCount);
+                    std::ostringstream oss;
+                    oss << std::fixed << std::setprecision(10) << Q; 
+                    CSVLine.push_back(oss.str());
                 }
+                EdgeRecords.push_back(CSVLine);
             };
-            auto SubFuture = m_EdgeObs.AtDef(EdgeK, DART::ObsRecord{0, 0}).then(ConsumeRecord);
-            SampleFuture = upcxx::when_all(SampleFuture, SubFuture);
-            upcxx::progress();
+            RootFuture = upcxx::when_all(RootFuture, m_EdgeObs.AtDef(EdgeK, DART::ObsRecord{0, 0}).then(Consume));
         }
-        SampleFuture.wait();
+        RootFuture.wait();
+        DART::WriteCSV(EdgeRecords, m_Opt.GetString("edgeOut"));
     }
     upcxx::barrier();
-    Log1("scores computed");
 }
 
 void GDApp::CleanUp(){
