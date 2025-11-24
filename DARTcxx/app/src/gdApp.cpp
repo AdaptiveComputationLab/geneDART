@@ -196,8 +196,15 @@ void GDApp::ObserveEdges(){
 
     Log1("collapsing record counts");
     RootFuture = upcxx::make_future();
+    LastProgress = 0;
     if(upcxx::rank_me() == 0){
         for(size_t i = 0; i < NodeVector.size(); i++){
+            if(i - LastProgress > 100){
+                double Progress = static_cast<double>(i);
+                double Total = static_cast<double>(NodeVector.size());
+                std::cout << "[PROGRESS]: " << 100.0*Progress/Total << std::endl;
+                LastProgress = i;
+            }
             for(size_t j = i+1; j < NodeVector.size(); j++){
                 if(!m_Net.HasEdge(NodeVector[i],NodeVector[j])) continue;
                 DART::Edge EdgeK(NodeVector[i], NodeVector[j]);
@@ -373,177 +380,55 @@ void GDApp::RunSampler(){
     }
 }
 
-typedef upcxx::dist_object<DART::Network> DistDartNet;
-
 void GDApp::ComputeScores(){
     Log1("computing scores");
-
-    //local score maps
-    std::unordered_map<std::string, double> NodeExistMap;
-    std::unordered_map<DART::Edge, double> EdgeExistMap;
-    std::unordered_map<std::string, double> NodeCentrMap;
 
     std::vector<DART::Edge> EdgeVec = m_Net.GetEdgeVector();
     std::vector<std::string> NodeVec = m_Net.GetNodeVector();
 
-    for(int i = 0; i < m_Opt.GetInt("bayes"); i++){
-        Log1("bayes sample " + std::to_string(i) + " of " + std::to_string(m_Opt.GetInt("bayes")));
-        std::vector<size_t> EdgeIndeces;
-        //sample a network and construct it
-        //on the root rank
-        DistDartNet SampledNet({});
-        upcxx::barrier(); //make sure every rank has a DistDartNet at this point
-        if(upcxx::rank_me() == 0){
-            DART::NodeSet SeenThisSample;
-            DART::SampleData Sample = m_Samples[m_RNG.RandInt(0, m_Samples.size()-1)];
-            upcxx::future<> SampleFuture = upcxx::make_future();
-            for(const auto& Edge : EdgeVec){
-
-                auto UpdateSample = [&](DART::ObsRecord Result){
-                    double Q = CalcQ(Sample.Rho,
-                            Sample.Alpha,
-                            Sample.Beta,
-                            Result.ChangeCount,
-                            Result.SameCount);
-                    if(m_RNG.RandDouble(0.0, 1.0) < Q){
-                        if(SeenThisSample.find(Edge.NodeA) == SeenThisSample.end()){
-                            NodeExistMap[Edge.NodeA] += 1.0;
-                            SeenThisSample.insert(Edge.NodeA);
-                        }
-                        if(SeenThisSample.find(Edge.NodeB) == SeenThisSample.end()){
-                            NodeExistMap[Edge.NodeB] += 1.0;
-                            SeenThisSample.insert(Edge.NodeB);
-                        }
-                        EdgeExistMap[Edge] += Q;
-                        if(!SampledNet->HasNode(Edge.NodeA)) SampledNet->AddNode(Edge.NodeA);
-                        if(!SampledNet->HasNode(Edge.NodeB)) SampledNet->AddNode(Edge.NodeB);
-                        SampledNet->AddEdge(Edge.NodeA,Edge.NodeB);
-                    }
-                };
-                auto SubFuture = m_EdgeObs.AtDef(Edge, DART::ObsRecord{0, 0}).then(UpdateSample);
-                SampleFuture = upcxx::when_all(SampleFuture, SubFuture);
-            }
-            SampleFuture.wait();
-        }
-        upcxx::barrier();
-        if(upcxx::rank_me() != 0){
-            //on other ranks, use an RPC to get the network
-            auto GetNodeVec = [](DistDartNet& r_Net) -> std::vector<std::string>{
-                return r_Net->GetNodeVector();
-            };
-            auto GetEdgeVec = [](DistDartNet& r_Net) -> std::vector<DART::Edge>{
-                return r_Net->GetEdgeVector();
-            };
-            upcxx::rpc(0, GetNodeVec, SampledNet).then(
-                [&SampledNet](std::vector<std::string> Result){
-                    for(const std::string& Node : Result){
-                        SampledNet->AddNode(Node);
-                    }
-                }
-            ).wait();
-            upcxx::rpc(0, GetEdgeVec, SampledNet).then(
-                [&SampledNet](std::vector<DART::Edge> Result){
-                    for(const DART::Edge& Edgek : Result){
-                        SampledNet->AddEdge(Edgek.NodeA, Edgek.NodeB);
-                    }
-                }
-            ).wait();
-        }
-        upcxx::barrier();
-
-        //Centrality scores
-        DART::AsyncMap<std::string, double> Centrality;
-        Centrality.Activate();
-        upcxx::barrier();
-
-        std::vector<std::string> SampledNodes = SampledNet->GetNodeVector();
-        size_t TaskCount = SampledNodes.size();
-        size_t LastProgress = 0;
-        DART::AsyncTaskQueue Tasks(0, TaskCount);
-        upcxx::future<> CentrFuture = upcxx::make_future();
-        while(true){
-            //TODO: Same issue as above in ObserveEdges
-            if(upcxx::rank_me() == 0 && upcxx::rank_n() > 1){
-                size_t NextTask = Tasks.MasterCheck();
-                if(NextTask >= TaskCount) break;
-                if(NextTask - LastProgress > 100){
-                    double Progress = static_cast<double>(NextTask);
-                    double Total = static_cast<double>(TaskCount);
-                    std::cout << "[PROGRESS]: " << 100.0*Progress/Total << std::endl;
-                    LastProgress = NextTask;
-                }
-                upcxx::progress();
-                continue;
-            }
-            size_t MyTask = Tasks.RequestNext().wait();
-            if(MyTask >= TaskCount) break;
-
-            std::string Source = SampledNodes[MyTask];
-            DART::DAG Prev = DART::BFS(*SampledNet, Source);
-            for(int ti = MyTask + 1; ti < SampledNodes.size(); ti++){
-                std::string Target = SampledNodes[ti];
-                if(Target == Source) continue;
-                if(Prev.find(Target) == Prev.end()) continue;
-                std::unordered_map<std::string, double> CentrTerm =
-                    DART::ComputeCentrTerm(Prev, Source, Target);
-                for(const auto& [Node, Centr] : CentrTerm){
-                    CentrFuture = upcxx::when_all(CentrFuture, Centrality.Inc(Node, Centr));
-                }
+    size_t TaskCount = static_cast<size_t>(m_Opt.GetInt("bayes"));
+    size_t LastProgress = 0;
+    DART::AsyncTaskQueue Tasks(0, TaskCount);
+    upcxx::barrier();
+    while(true){
+        //TODO: Same issue as above in ObserveEdges
+        if(upcxx::rank_me() == 0 && upcxx::rank_n() > 1){
+            size_t NextTask = Tasks.MasterCheck();
+            if(NextTask >= TaskCount) break;
+            if(NextTask - LastProgress > 0){
+                double Progress = static_cast<double>(NextTask);
+                double Total = static_cast<double>(TaskCount);
+                std::cout << "[PROGRESS]: " << 100.0*Progress/Total << std::endl;
+                LastProgress = NextTask;
             }
             upcxx::progress();
+            continue;
         }
-        CentrFuture.wait();
-        Tasks.Deactivate();
-        upcxx::barrier();
-        auto Collapsed = Centrality.Collapse();
-        for(const auto& [Key, Value] : Collapsed){
-            NodeCentrMap[Key] += Value;
-        }
-        upcxx::barrier();
-    }
+        size_t MyTask = Tasks.RequestNext().wait();
+        if(MyTask >= TaskCount) break;
 
-    //write scores to CSVs
-    std::vector<DART::CSVRecord> EdgeRecords;
-    if(upcxx::rank_me() == 0){
-        DART::CSVRecord EdgeHeader = {"nodeA","nodeB","Q"};
-        EdgeRecords.push_back(EdgeHeader);
-        for(const auto& Edge : EdgeVec){
-            double Q = 0.0;
-            if(EdgeExistMap.find(Edge) != EdgeExistMap.end())
-                Q = EdgeExistMap.at(Edge) / static_cast<double>(m_Opt.GetInt("bayes"));
-            std::ostringstream oss;
-            oss.precision(15);
-            oss << std::fixed << Q;
-            auto QString = oss.str();
-            EdgeRecords.push_back({Edge.NodeA, Edge.NodeB, QString});
+        DART::SampleData Sample = m_Samples[m_RNG.RandInt(0, m_Samples.size() - 1)];
+        DART::Network SampledNet;
+        upcxx::future<> SampleFuture = upcxx::make_future();
+        for(const auto& EdgeK : EdgeVec){
+            auto ConsumeRecord = [&](DART::ObsRecord Record){
+                if(Record.ChangeCount == 0 && Record.SameCount == 0) return;
+                double Q = CalcQ(Sample.Rho,
+                            Sample.Alpha,
+                            Sample.Beta,
+                            Record.ChangeCount,
+                            Record.SameCount);
+                if(m_RNG.RandDouble(0.0, 1.0) < Q){
+                    SampledNet.AddEdge(EdgeK.NodeA, EdgeK.NodeB);
+                    if(!SampledNet.HasNode(EdgeK.NodeA)) SampledNet.AddNode(EdgeK.NodeA);
+                    if(!SampledNet.HasNode(EdgeK.NodeB)) SampledNet.AddNode(EdgeK.NodeB);
+                }
+            };
+            auto SubFuture = m_EdgeObs.AtDef(EdgeK, DART::ObsRecord{0, 0}).then(ConsumeRecord);
+            SampleFuture = upcxx::when_all(SampleFuture, SubFuture);
+            upcxx::progress();
         }
-        DART::WriteCSV(EdgeRecords, m_Opt.GetString("edgeOut"));
-    }
-
-    std::vector<DART::CSVRecord> NodeRecords;
-    if(upcxx::rank_me() == 0){
-        DART::CSVRecord NodeHeader = {"node", "gdCentrality", "nodeQ"};
-        NodeRecords.push_back(NodeHeader);
-        for(const auto& Node : NodeVec){
-            double Cent = 0.0;
-            double NodeQ = 0.0;
-            if(NodeCentrMap.find(Node) != NodeCentrMap.end()){
-                Cent = NodeCentrMap.at(Node);
-            }
-            if(NodeExistMap.find(Node) != NodeExistMap.end()){
-                NodeQ = NodeExistMap.at(Node) / static_cast<double>(m_Opt.GetInt("bayes"));
-            }
-            std::ostringstream oss;
-            oss.precision(15);
-            oss << std::fixed << Cent;
-            auto CentrString = oss.str();
-
-            oss = std::ostringstream();
-            oss << std::fixed << NodeQ;
-            auto NodeQString = oss.str();
-            NodeRecords.push_back({Node, CentrString, NodeQString});
-        }
-        DART::WriteCSV(NodeRecords, m_Opt.GetString("nodeOut"));
+        SampleFuture.wait();
     }
     upcxx::barrier();
 }
