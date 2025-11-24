@@ -308,17 +308,14 @@ void GDApp::WriteSamplerInput(){
 }
 
 void GDApp::RunSampler(){
-    upcxx::barrier();
+    if(upcxx::rank_me() != 0) return;
     for(int i = 0; i < m_Opt.GetInt("chains"); i++){
-        if(upcxx::rank_me() == 0){
-            std::string CMD = m_Opt.GetString("sampler");
-            CMD += " sample data file=tempChanges.json num_threads=" +
-                std::to_string(m_Opt.GetInt("threads")) +
-                " output file=tempSamples.csv";
-            int Result = std::system(CMD.c_str());
-            if(Result != 0) throw std::runtime_error("received bad error code from STAN");
-        }
-        upcxx::barrier();
+        std::string CMD = m_Opt.GetString("sampler");
+        CMD += " sample data file=tempChanges.json num_threads=" +
+            std::to_string(m_Opt.GetInt("threads")) +
+            " output file=tempSamples.csv";
+        int Result = std::system(CMD.c_str());
+        if(Result != 0) throw std::runtime_error("received bad error code from STAN");
         std::vector<DART::CSVRecord> SampleRecords = DART::ReadCSV("tempSamples.csv");
         std::unordered_map<std::string, size_t> SampleHeaderMap;
         for(size_t hi = 0; hi < SampleRecords[0].size(); hi++){
@@ -338,6 +335,7 @@ void GDApp::RunSampler(){
 }
 
 void GDApp::WriteEdgeProbs(){
+    Log1("Writing edge probs");
     if(upcxx::rank_me() == 0){
         std::vector<DART::CSVRecord> EdgeRecords;
         DART::CSVRecord Header;
