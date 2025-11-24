@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.18 FATAL_ERROR)
-project(DARTcxx VERSION 1.1.0)
+project(DARTcxx VERSION 1.1.5)
 
 find_package(UPCXX REQUIRED)
 if (DEFINED UPCXX_LIBRARIES)
