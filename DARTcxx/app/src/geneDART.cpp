@@ -21,7 +21,10 @@ int main(int argc, char** argv){
 
     App.ComputeScores();
 
-    App.CleanUp();
+    if(upcxx::rank_me() == 0){
+        App.CleanUp();
+    }
+    upcxx::barrier();
     upcxx::finalize();
     return 0;
 }
