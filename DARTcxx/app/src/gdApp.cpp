@@ -396,29 +396,34 @@ void GDApp::ComputeScores(){
         if(upcxx::rank_me() == 0){
             DART::NodeSet SeenThisSample;
             DART::SampleData Sample = m_Samples[m_RNG.RandInt(0, m_Samples.size()-1)];
+            upcxx::future<> SampleFuture = upcxx::make_future();
             for(const auto& Edge : EdgeVec){
-                if(!m_EdgeObs.Contains(Edge).wait()) continue;
-                DART::ObsRecord Rec = m_EdgeObs.At(Edge).wait();
-                double Q = CalcQ(Sample.Rho,
-                        Sample.Alpha,
-                        Sample.Beta,
-                        Rec.ChangeCount,
-                        Rec.SameCount);
-                if(m_RNG.RandDouble(0.0, 1.0) < Q){
-                    if(SeenThisSample.find(Edge.NodeA) == SeenThisSample.end()){
-                        NodeExistMap[Edge.NodeA] += 1.0;
-                        SeenThisSample.insert(Edge.NodeA);
+
+                auto UpdateSample = [&](DART::ObsRecord Result){
+                    double Q = CalcQ(Sample.Rho,
+                            Sample.Alpha,
+                            Sample.Beta,
+                            Result.ChangeCount,
+                            Result.SameCount);
+                    if(m_RNG.RandDouble(0.0, 1.0) < Q){
+                        if(SeenThisSample.find(Edge.NodeA) == SeenThisSample.end()){
+                            NodeExistMap[Edge.NodeA] += 1.0;
+                            SeenThisSample.insert(Edge.NodeA);
+                        }
+                        if(SeenThisSample.find(Edge.NodeB) == SeenThisSample.end()){
+                            NodeExistMap[Edge.NodeB] += 1.0;
+                            SeenThisSample.insert(Edge.NodeB);
+                        }
+                        EdgeExistMap[Edge] += Q;
+                        if(!SampledNet->HasNode(Edge.NodeA)) SampledNet->AddNode(Edge.NodeA);
+                        if(!SampledNet->HasNode(Edge.NodeB)) SampledNet->AddNode(Edge.NodeB);
+                        SampledNet->AddEdge(Edge.NodeA,Edge.NodeB);
                     }
-                    if(SeenThisSample.find(Edge.NodeB) == SeenThisSample.end()){
-                        NodeExistMap[Edge.NodeB] += 1.0;
-                        SeenThisSample.insert(Edge.NodeB);
-                    }
-                    EdgeExistMap[Edge] += Q;
-                    if(!SampledNet->HasNode(Edge.NodeA)) SampledNet->AddNode(Edge.NodeA);
-                    if(!SampledNet->HasNode(Edge.NodeB)) SampledNet->AddNode(Edge.NodeB);
-                    SampledNet->AddEdge(Edge.NodeA,Edge.NodeB);
-                }
+                };
+                auto SubFuture = m_EdgeObs.AtDef(Edge, DART::ObsRecord{0, 0}).then(UpdateSample);
+                SampleFuture = upcxx::when_all(SampleFuture, SubFuture);
             }
+            SampleFuture.wait();
         }
         upcxx::barrier();
         if(upcxx::rank_me() != 0){
