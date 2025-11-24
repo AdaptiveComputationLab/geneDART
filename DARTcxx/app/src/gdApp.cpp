@@ -203,6 +203,7 @@ void GDApp::ObserveEdges(){
                 DART::Edge EdgeK(NodeVector[i], NodeVector[j]);
                 auto Future = m_EdgeObs.AtDef(EdgeK, DART::ObsRecord{0, 0}).then(
                     [this](DART::ObsRecord RecordVal){
+                        if(RecordVal.ChangeCount == 0 && RecordVal.SameCount == 0) return;
                         this->m_RecordCounts[RecordVal]++;
                     });
                 RootFuture = upcxx::when_all(RootFuture, Future);
