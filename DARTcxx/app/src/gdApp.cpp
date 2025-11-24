@@ -352,16 +352,16 @@ void GDApp::WriteSamplerInput(){
 
 void GDApp::RunSampler(){
     upcxx::barrier();
-    if(upcxx::rank_me() != 0)
-        return;
     for(int i = 0; i < m_Opt.GetInt("chains"); i++){
-        std::string CMD = m_Opt.GetString("sampler");
-        CMD += " sample data file=tempChanges.json num_threads=" +
-            std::to_string(m_Opt.GetInt("threads")) +
-            " output file=tempSamples.csv";
-        int Result = std::system(CMD.c_str());
-        if(Result != 0) throw std::runtime_error("received bad error code from STAN");
-
+        if(upcxx::rank_me() == 0){
+            std::string CMD = m_Opt.GetString("sampler");
+            CMD += " sample data file=tempChanges.json num_threads=" +
+                std::to_string(m_Opt.GetInt("threads")) +
+                " output file=tempSamples.csv";
+            int Result = std::system(CMD.c_str());
+            if(Result != 0) throw std::runtime_error("received bad error code from STAN");
+        }
+        upcxx::barrier();
         std::vector<DART::CSVRecord> SampleRecords = DART::ReadCSV("tempSamples.csv");
         std::unordered_map<std::string, size_t> SampleHeaderMap;
         for(size_t hi = 0; hi < SampleRecords[0].size(); hi++){
@@ -419,9 +419,9 @@ void GDApp::ComputeScores(){
                             Record.ChangeCount,
                             Record.SameCount);
                 if(m_RNG.RandDouble(0.0, 1.0) < Q){
-                    SampledNet.AddEdge(EdgeK.NodeA, EdgeK.NodeB);
                     if(!SampledNet.HasNode(EdgeK.NodeA)) SampledNet.AddNode(EdgeK.NodeA);
                     if(!SampledNet.HasNode(EdgeK.NodeB)) SampledNet.AddNode(EdgeK.NodeB);
+                    SampledNet.AddEdge(EdgeK.NodeA, EdgeK.NodeB);
                 }
             };
             auto SubFuture = m_EdgeObs.AtDef(EdgeK, DART::ObsRecord{0, 0}).then(ConsumeRecord);
