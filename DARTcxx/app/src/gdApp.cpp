@@ -201,8 +201,7 @@ void GDApp::ObserveEdges(){
             for(size_t j = i+1; j < NodeVector.size(); j++){
                 if(!m_Net.HasEdge(NodeVector[i],NodeVector[j])) continue;
                 DART::Edge EdgeK(NodeVector[i], NodeVector[j]);
-                if(!m_EdgeObs.Contains(EdgeK).wait()) continue;
-                auto Future = m_EdgeObs.At(EdgeK).then(
+                auto Future = m_EdgeObs.AtDef(EdgeK, DART::ObsRecord{0, 0}).then(
                     [this](DART::ObsRecord RecordVal){
                         this->m_RecordCounts[RecordVal]++;
                     });
