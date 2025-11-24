@@ -50,6 +50,14 @@ void DART::Network::AddNode(const std::string& NodeName){
     m_Adjacencies[NodeName] = DART::NodeSet{};
 }
 
+void DART::Network::AddNodeIfMissing(const std::string& NodeName){
+   if(!HasNode(NodeName)){
+       m_Nodes.insert(NodeName);
+       m_NodeVector.push_back(NodeName);
+       m_Adjacencies[NodeName] = DART::NodeSet{};
+   }
+}
+
 void DART::Network::AddEdge(const std::string& NodeAName,
                             const std::string& NodeBName){
     if(!HasNode(NodeAName) || !HasNode(NodeBName)){
@@ -71,7 +79,8 @@ std::vector<DART::Edge> DART::Network::GetEdgeVector() const {
     std::vector<DART::Edge> Result;
     for(size_t i = 0; i < m_NodeVector.size(); i++){
         for(size_t j = i+1; j < m_NodeVector.size(); j++){
-            Result.emplace_back(m_NodeVector[i], m_NodeVector[j]);
+            if(HasEdge(m_NodeVector[i], m_NodeVector[j]))
+                Result.emplace_back(m_NodeVector[i], m_NodeVector[j]);
         }
     }
     return Result;

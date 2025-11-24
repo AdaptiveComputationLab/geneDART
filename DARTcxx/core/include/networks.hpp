@@ -34,6 +34,7 @@ namespace DART {
             bool HasEdge(const std::string& NodeAName,
                          const std::string& NodeBName) const;
             void AddNode(const std::string& NodeName);
+            void AddNodeIfMissing(const std::string& NodeName);
             void AddEdge(const std::string& NodeAName,
                          const std::string& NodeBName);
             std::vector<std::string> GetNodeVector() const;
