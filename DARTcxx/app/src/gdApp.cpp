@@ -394,7 +394,6 @@ void GDApp::ComputeScores(){
         //TODO: Same issue as above in ObserveEdges
         if(upcxx::rank_me() == 0 && upcxx::rank_n() > 1){
             size_t NextTask = Tasks.MasterCheck();
-            if(NextTask >= TaskCount) break;
             if(NextTask - LastProgress > 0){
                 double Progress = static_cast<double>(NextTask);
                 double Total = static_cast<double>(TaskCount);
@@ -402,6 +401,7 @@ void GDApp::ComputeScores(){
                 LastProgress = NextTask;
             }
             upcxx::progress();
+            if(NextTask >= TaskCount) break;
             continue;
         }
         size_t MyTask = Tasks.RequestNext().wait();
@@ -431,6 +431,7 @@ void GDApp::ComputeScores(){
         SampleFuture.wait();
     }
     upcxx::barrier();
+    Log1("scores computed");
 }
 
 void GDApp::CleanUp(){
