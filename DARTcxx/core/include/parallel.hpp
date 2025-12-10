@@ -150,7 +150,7 @@ namespace DART {
 
                 DistObjKeys DKeys({});
                 DistObjKeys DValues({});
-                for(const auto& [Key, Value] : (*m_DistMap) ){
+                for(const auto& [Key, Value] : GetLocalMap() ){
                     DKeys->push_back(Key);
                     DValues->push_back(Value);
                 }
