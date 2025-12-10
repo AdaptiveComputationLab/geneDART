@@ -361,7 +361,7 @@ void GDApp::WriteEdgeProbs(){
     
     int RankN = upcxx::rank_n();
     double Ranks = static_cast<double>(RankN);
-    int Rounds = static_cast<int>(floor(log2(Ranks)));
+    int Rounds = static_cast<int>(ceil(log2(Ranks)));
     int Me = upcxx::rank_me();
     int Div = 2;
     int Offset = 1;
