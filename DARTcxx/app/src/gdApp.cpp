@@ -137,18 +137,21 @@ void GDApp::ObserveEdges(){
             if(PrevDAG.find(Target) == PrevDAG.end()) continue;
 
             DART::Edge EndNodes(Target, Source);
-            auto Consume = [=, &RootFuture, &DeltaFuture](double Delta){
+            std::vector<DART::Edge> TravEdges = DART::TraverseAll(PrevDAG, Target);
+            TraversedEdges.insert({EndNodes, TravEdges});
+
+            auto Consume = [=, &TraversedEdges, &RootFuture](double Delta){
                 if(Delta < 0.0) return;
                 DART::ObsRecord Update = {0, 1};
                 if(Delta > m_Tau){
                     Update.ChangeCount = 1;
                     Update.SameCount = 0;
                 }
-                if(Delta > m_Tau){
-                    Update.ChangeCount = 1;
-                    Update.SameCount = 0;
+                else{
+                    Update.ChangeCount = 0;
+                    Update.SameCount = 1;
                 }
-                for(const auto& TraversedEdge : DART::TraverseAll(PrevDAG, Target)){
+                for(const auto& TraversedEdge : TraversedEdges.at(EndNodes)){
                     auto ObsFuture = m_EdgeObs.Inc(TraversedEdge, Update);
                     RootFuture = upcxx::when_all(RootFuture, ObsFuture);
                 }
