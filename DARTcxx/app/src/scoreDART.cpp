@@ -47,6 +47,7 @@ int main(int argc, char** argv){
     std::unordered_map<std::string, double> NodeCentrMap;
     std::unordered_set<std::string> AllNodes;
     for(uint i = 0; i < Opt.GetInt("bayes"); i++){
+        Log1("bayes sample " + std::to_string(i));
         DART::NodeSet SeenThisSample;
         DART::Network SampledNet;
         for(const auto& [EdgeK, ProbVec] : EdgeProbs){
