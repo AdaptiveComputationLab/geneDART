@@ -159,6 +159,7 @@ void GDApp::ObserveEdges(){
             auto SubFuture = m_Deltas.AtDef(EndNodes, -1.0).then(Consume);
             DeltaFuture = upcxx::when_all(DeltaFuture, SubFuture);
         }
+        upcxx::progress();
     }
     DeltaFuture.wait();
     RootFuture.wait();
