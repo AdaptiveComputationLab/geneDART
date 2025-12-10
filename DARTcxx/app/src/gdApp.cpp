@@ -140,7 +140,7 @@ void GDApp::ObserveEdges(){
             std::vector<DART::Edge> TravEdges = DART::TraverseAll(PrevDAG, Target);
             TraversedEdges.insert({EndNodes, TravEdges});
 
-            auto Consume = [=, &TraversedEdges, &RootFuture](double Delta){
+            auto Consume = [this, EndNodes, &TraversedEdges, &RootFuture](double Delta){
                 if(Delta < 0.0) return;
                 DART::ObsRecord Update = {0, 1};
                 if(Delta > m_Tau){
