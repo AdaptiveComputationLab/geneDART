@@ -136,7 +136,7 @@ void GDApp::ObserveEdges(){
             if(PrevDAG.find(Target) == PrevDAG.end()) continue;
 
             DART::Edge EndNodes(Target, Source);
-            auto Consume = [&](double Delta){
+            auto Consume = [=, &RootFuture, &DeltaFuture](double Delta){
                 if(Delta < 0.0) return;
                 DART::ObsRecord Update = {0, 1};
                 if(Delta > m_Tau){
