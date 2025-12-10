@@ -169,9 +169,11 @@ namespace DART {
                         return *r_DVals;
                     };
                     if(Me % Div == 0 && Me + Offset < RankN){
-                        std::cout << "[INFO]: Rank " << Me <<
+                        if(Me == 0){
+                            std::cout << "[INFO]: Rank " << Me <<
                             " Got Data From " <<
                             Me + Offset << std::endl;
+                        }
                         std::vector<K> OtherKeys = upcxx::rpc(Me + Offset, WorkKeys, DKeys).wait();
                         std::vector<V> OtherVals = upcxx::rpc(Me + Offset, WorkVals, DValues).wait();
                         for(int j = 0; j < OtherKeys.size(); j++){

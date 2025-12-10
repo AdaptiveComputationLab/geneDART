@@ -373,9 +373,11 @@ void GDApp::WriteEdgeProbs(){
             return *r_DString;
         };
         if(Me % Div == 0 && Me + Offset < RankN){
-            std::cout << "[INFO]: Rank " << Me <<
+            if(Me == 0){
+                std::cout << "[INFO]: Rank " << Me <<
                 " Got Data From " <<
                 Me + Offset << std::endl;
+            }
             std::string Other = upcxx::rpc(Me + Offset, Work, DString).wait();
             *DString += Other;
         }
