@@ -54,6 +54,14 @@ namespace DART {
         }
     };
 
+    void WriteString(std::string Data, std::string FName){
+        std::ofstream File(FName.c_str());
+        if(!File){
+            throw std::invalid_argument("cannot write to file at " + FName);
+        }
+        File << Data;
+    }
+
     size_t CheckExpressionHeader(const DART::CSVRecord& Header){
         if(std::find(Header.begin(), Header.end(), "node") == Header.end()){
             throw std::invalid_argument("expression csv should have a node column");

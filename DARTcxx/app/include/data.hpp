@@ -42,4 +42,10 @@ namespace DART {
      *@param Records vector of CSVRecord
      */
     void WriteCSV(std::vector<CSVRecord> Records, std::string FName);
+    /**
+     *@brief writes a std::string to disk
+     *@param Data string data
+     *@param FName string for path to output file
+     */
+    void WriteString(std::string Data, std::string FName);
 }

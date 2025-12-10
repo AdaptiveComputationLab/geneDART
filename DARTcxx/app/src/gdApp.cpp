@@ -336,48 +336,57 @@ void GDApp::RunSampler(){
 
 void GDApp::WriteEdgeProbs(){
     Log1("Writing edge probs");
-    if(upcxx::rank_me() == 0){
-        std::vector<DART::CSVRecord> EdgeRecords;
-        DART::CSVRecord Header;
-        Header.push_back("nodeA");
-        Header.push_back("nodeB");
-        for(size_t i = 0; i < m_Samples.size(); i++){
-            Header.push_back("Q_" + std::to_string(i));
-        }
 
-        upcxx::future<> RootFuture = upcxx::make_future();
-        std::vector<DART::Edge> EdgeVec = m_Net.GetEdgeVector();
-        size_t Idx = 0;
-        size_t LastIdx = 0;
-        size_t Total = EdgeVec.size();
-        for(const auto& EdgeK : EdgeVec){
-            auto Consume = [&](DART::ObsRecord Result){
-                if(Idx - LastIdx > 1000){
-                    std::cout << "[PROGRESS]: " << 100.0*static_cast<double>(Idx)/static_cast<double>(Total) << std::endl;
-                    LastIdx = Idx;
-                }
-                Idx++;
-                if(Result.ChangeCount == 0 && Result.SameCount == 0) return;
-                DART::CSVRecord CSVLine;
-                CSVLine.push_back(EdgeK.NodeA);
-                CSVLine.push_back(EdgeK.NodeB);
-                CSVLine.reserve(m_Samples.size());
-                for(const auto& Sample : m_Samples){
-                    double Q = CalcQ(Sample.Rho,
-                            Sample.Alpha,
-                            Sample.Beta,
-                            Result.ChangeCount,
-                            Result.SameCount);
-                    std::ostringstream oss;
-                    oss << std::fixed << std::setprecision(10) << Q; 
-                    CSVLine.push_back(oss.str());
-                }
-                EdgeRecords.push_back(CSVLine);
-            };
-            RootFuture = upcxx::when_all(RootFuture, m_EdgeObs.AtDef(EdgeK, DART::ObsRecord{0, 0}).then(Consume));
+    typedef upcxx::dist_object<std::string> DistObjString;
+
+    std::unordered_map<DART::Edge, DART::ObsRecord> LocalMap = m_EdgeObs.GetLocalMap();
+    std::ostringstream oss;
+    for(const auto& [EdgeK, ORecord] : LocalMap){
+        oss << EdgeK.NodeA << ",";
+        oss << EdgeK.NodeB;
+        for(const auto& Sample : m_Samples){
+            double Q = CalcQ(Sample.Rho,
+                    Sample.Alpha,
+                    Sample.Beta,
+                    ORecord.ChangeCount,
+                    ORecord.SameCount);
+            oss << "," << std::fixed << std::setprecision(10) << Q;
         }
-        RootFuture.wait();
-        DART::WriteCSV(EdgeRecords, m_Opt.GetString("edgeOut"));
+        oss << "\n";
+    }
+    DistObjString DString({oss.str()});
+    
+    int RankN = upcxx::rank_n();
+    double Ranks = static_cast<double>(RankN);
+    int Rounds = static_cast<int>(floor(log2(Ranks)));
+    int Me = upcxx::rank_me();
+    int Div = 2;
+    int Offset = 1;
+    for(int i = 0; i < Rounds; i++){
+        upcxx::barrier();
+        auto Work = [](const DistObjString& r_DString) -> std::string {
+            return *r_DString;
+        };
+        if(Me % Div == 0 && Me + Offset < RankN){
+            std::cout << "[INFO]: Rank " << Me <<
+                " Got Data From " <<
+                Me + Offset << std::endl;
+            std::string Other = upcxx::rpc(Me + Offset, Work, DString).wait();
+            *DString += Other;
+        }
+        Div *= 2;
+        Offset *= 2;
+    }
+    upcxx::barrier();
+
+    if(upcxx::rank_me() == 0){
+        std::stringstream HeaderStream;
+        HeaderStream << "nodeA,nodeB";
+        for(size_t i = 0; i < m_Samples.size(); i++){
+            HeaderStream << ",Q_" << std::to_string(i);
+        }
+        std::string OutputString = HeaderStream.str() + *DString;
+        DART::WriteString(OutputString, m_Opt.GetString("edgeOut"));
     }
     upcxx::barrier();
 }
