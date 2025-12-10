@@ -155,6 +155,8 @@ void GDApp::ObserveEdges(){
                     auto ObsFuture = m_EdgeObs.Inc(TraversedEdge, Update);
                     RootFuture = upcxx::when_all(RootFuture, ObsFuture);
                 }
+                //reclaim some memory
+                TraversedEdges.erase(EndNodes);
             };
             auto SubFuture = m_Deltas.AtDef(EndNodes, -1.0).then(Consume);
             DeltaFuture = upcxx::when_all(DeltaFuture, SubFuture);
