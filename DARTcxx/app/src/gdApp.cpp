@@ -334,6 +334,7 @@ void GDApp::RunSampler(){
             m_Samples.emplace_back(alpha, beta, rho);
         }
     }
+    upcxx::barrier();
 }
 
 void GDApp::WriteEdgeProbs(){

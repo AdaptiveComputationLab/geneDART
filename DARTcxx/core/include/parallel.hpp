@@ -144,35 +144,53 @@ namespace DART {
             }
 
             std::unordered_map<K, V> Collapse(){
-                std::unordered_map<K, V> Result;
-                if(upcxx::rank_me() == 0){
-                    std::unordered_set<K> AllKeys;
-                    auto RootFuture = upcxx::make_future();
-                    auto Work = [](DistObjMap<K, V>& r_Map) -> std::vector<K> {
-                        std::vector<K> r_Keys;
-                        r_Keys.reserve(r_Map->size());
-                        for(const auto& [Key, Value] : (*r_Map)){
-                            r_Keys.push_back(Key);
-                        }
-                        return r_Keys;
-                    };
-                    for(int ri = 0; ri < upcxx::rank_n(); ri++){
-                        auto Future = upcxx::rpc(ri, Work, m_DistMap).then(
-                            [&AllKeys](std::vector<K> r_Keys){
-                                for(const auto& r_Key : r_Keys)
-                                    AllKeys.insert(r_Key);
-                            });
-                        RootFuture = upcxx::when_all(RootFuture, Future);
-                    }
-                    RootFuture.wait();
 
-                    for(const auto& Key : AllKeys){
-                        auto Val = At(Key).wait();
-                        Result.insert({Key, Val});
+                typedef upcxx::dist_object<std::vector<K>> DistObjKeys;
+                typedef upcxx::dist_object<std::vector<V>> DistObjValues;
+
+                DistObjKeys DKeys({});
+                DistObjKeys DValues({});
+                for(const auto& [Key, Value] : *m_DistMap ){
+                    DKeys->push_back(Key);
+                    DValues->push_back(Value);
+                }
+                int RankN = upcxx::rank_n();
+                double Ranks = static_cast<double>(RankN);
+                int Rounds = static_cast<int>(floor(log2(Ranks)));
+                int Me = upcxx::rank_me();
+                int Div = 2;
+                int Offset = 1;
+                for(int i = 0; i < Rounds; i++){
+                    upcxx::barrier();
+                    auto WorkKeys = [](const DistObjKeys& r_DKeys) -> std::vector<K> {
+                        return *r_DKeys;
+                    };
+                    auto WorkVals = [](const DistObjValues& r_DVals) -> std::vector<V> {
+                        return *r_DVals;
+                    };
+                    if(Me % Div == 0 && Me + Offset < RankN){
+                        std::cout << "[INFO]: Rank " << Me <<
+                            " Got Data From " <<
+                            Me + Offset << std::endl;
+                        std::vector<K> OtherKeys = upcxx::rpc(Me + Offset, WorkKeys, DKeys).wait();
+                        std::vector<V> OtherVals = upcxx::rpc(Me + Offset, WorkVals, DKeys).wait();
+                        for(int j = 0; j < OtherKeys.size(); j++){
+                            DKeys->push_back(OtherKeys[j]);
+                            DValues->push_back(OtherVals[j]);
+                        }
                     }
+                    Div *= 2;
+                    Offset *= 2;
                 }
                 upcxx::barrier();
-                return Result;
+                std::unordered_map<K, V> result;
+                if(upcxx::rank_me() != 0){
+                    return result;
+                }
+                for(int i = 0; i < DKeys->size(); i++){
+                    result[*DKeys[i]] = *DValues[i];
+                }
+                return result;
             }
 
     };
