@@ -149,7 +149,7 @@ namespace DART {
                 typedef upcxx::dist_object<std::vector<V>> DistObjValues;
 
                 DistObjKeys DKeys({});
-                DistObjKeys DValues({});
+                DistObjValues DValues({});
                 for(const auto& [Key, Value] : GetLocalMap() ){
                     DKeys->push_back(Key);
                     DValues->push_back(Value);
