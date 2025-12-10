@@ -93,6 +93,8 @@ void GDApp::ObserveEdges(){
     upcxx::future<> RootFuture = upcxx::make_future();
     upcxx::future<> DeltaFuture = upcxx::make_future();
     while(true){
+        upcxx::progress();
+        
         //if we have more than 1 rank, we will let the root
         //rank simply hand out tasks, so that nobody is waiting for
         //the root rank to finish a task
@@ -107,7 +109,6 @@ void GDApp::ObserveEdges(){
                 std::cout << "[PROGRESS]: " << 100.0*Progress/Total << std::endl;
                 LastProgress = NextTask;
             }
-            upcxx::progress();
             continue;
         }
 
@@ -154,7 +155,6 @@ void GDApp::ObserveEdges(){
             };
             auto SubFuture = m_Deltas.AtDef(EndNodes, -1.0).then(Consume);
             DeltaFuture = upcxx::when_all(DeltaFuture, SubFuture);
-            upcxx::progress();
         }
     }
     DeltaFuture.wait();
