@@ -91,6 +91,7 @@ void GDApp::ObserveEdges(){
 
     upcxx::barrier();
     upcxx::future<> RootFuture = upcxx::make_future();
+    upcxx::future<> DeltaFuture = upcxx::make_future();
     while(true){
         //if we have more than 1 rank, we will let the root
         //rank simply hand out tasks, so that nobody is waiting for
@@ -129,7 +130,6 @@ void GDApp::ObserveEdges(){
         //(starting from MyTask + 1 because the network is undirected)
         std::unordered_map<DART::Edge, double> RequestedDeltas;
         std::unordered_map<DART::Edge, std::vector<DART::Edge>> TraversedEdges;
-        upcxx::future<> DeltaFuture = upcxx::make_future();
         for(size_t j = MyTask+1; j < TaskCount; j++){
             std::string Target = NodeVector[j];
             if(Target == Source) continue;
@@ -156,8 +156,8 @@ void GDApp::ObserveEdges(){
             DeltaFuture = upcxx::when_all(DeltaFuture, SubFuture);
             upcxx::progress();
         }
-        DeltaFuture.wait();
     }
+    DeltaFuture.wait();
     RootFuture.wait();
     Tasks.Deactivate();
     upcxx::barrier();
