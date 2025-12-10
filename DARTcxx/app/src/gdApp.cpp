@@ -135,29 +135,28 @@ void GDApp::ObserveEdges(){
             if(Target == Source) continue;
             if(PrevDAG.find(Target) == PrevDAG.end()) continue;
 
-            DART::Edge EdgeK(Target, Source);
-            auto AcquireDelta = [&RequestedDeltas, &EdgeK](double Result){
-                RequestedDeltas.insert({EdgeK, Result});
+            DART::Edge EndNodes(Target, Source);
+            auto Consume = [&](double Delta){
+                if(Delta < 0.0) return;
+                DART::ObsRecord Update = {0, 1};
+                if(Delta > m_Tau){
+                    Update.ChangeCount = 1;
+                    Update.SameCount = 0;
+                }
+                if(Delta > m_Tau){
+                    Update.ChangeCount = 1;
+                    Update.SameCount = 0;
+                }
+                for(const auto& TraversedEdge : DART::TraverseAll(PrevDAG, Target)){
+                    auto ObsFuture = m_EdgeObs.Inc(TraversedEdge, Update);
+                    RootFuture = upcxx::when_all(RootFuture, ObsFuture);
+                }
             };
-            auto SubFuture = m_Deltas.AtDef(EdgeK, -1.0).then(AcquireDelta);
+            auto SubFuture = m_Deltas.AtDef(EndNodes, -1.0).then(Consume);
             DeltaFuture = upcxx::when_all(DeltaFuture, SubFuture);
-            std::vector<DART::Edge> Edges = DART::TraverseAll(PrevDAG, Target);
-            TraversedEdges.insert({EdgeK, Edges});
             upcxx::progress();
         }
         DeltaFuture.wait();
-        for(const auto& [EdgeK, Delta] : RequestedDeltas){
-            if(Delta < 0.0) continue;
-            DART::ObsRecord Update = {0, 1};
-            if(Delta > m_Tau){
-                Update.ChangeCount = 1;
-                Update.SameCount = 0;
-            }
-            for(const auto& TraversedEdgeK : TraversedEdges.at(EdgeK)){
-                auto ObsFuture = m_EdgeObs.Inc(TraversedEdgeK, Update);
-                RootFuture = upcxx::when_all(RootFuture, ObsFuture);
-            }
-        }
     }
     RootFuture.wait();
     Tasks.Deactivate();
