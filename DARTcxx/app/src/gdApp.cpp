@@ -153,8 +153,10 @@ void GDApp::ObserveEdges(){
                 Update.ChangeCount = 1;
                 Update.SameCount = 0;
             }
-            auto ObsFuture = m_EdgeObs.Inc(EdgeK, Update);
-            RootFuture = upcxx::when_all(RootFuture, ObsFuture);
+            for(const auto& TraversedEdgeK : TraversedEdges.at(EdgeK)){
+                auto ObsFuture = m_EdgeObs.Inc(TraversedEdgeK, Update);
+                RootFuture = upcxx::when_all(RootFuture, ObsFuture);
+            }
         }
     }
     RootFuture.wait();
