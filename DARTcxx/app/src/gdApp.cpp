@@ -92,6 +92,8 @@ void GDApp::ObserveEdges(){
     upcxx::barrier();
     upcxx::future<> RootFuture = upcxx::make_future();
     upcxx::future<> DeltaFuture = upcxx::make_future();
+    std::unordered_map<DART::Edge, double> RequestedDeltas;
+    std::unordered_map<DART::Edge, std::vector<DART::Edge>> TraversedEdges;
     while(true){
         upcxx::progress();
         
@@ -129,8 +131,6 @@ void GDApp::ObserveEdges(){
 
         //iterate over target nodes
         //(starting from MyTask + 1 because the network is undirected)
-        std::unordered_map<DART::Edge, double> RequestedDeltas;
-        std::unordered_map<DART::Edge, std::vector<DART::Edge>> TraversedEdges;
         for(size_t j = MyTask+1; j < TaskCount; j++){
             std::string Target = NodeVector[j];
             if(Target == Source) continue;
@@ -159,8 +159,8 @@ void GDApp::ObserveEdges(){
             auto SubFuture = m_Deltas.AtDef(EndNodes, -1.0).then(Consume);
             DeltaFuture = upcxx::when_all(DeltaFuture, SubFuture);
         }
-        DeltaFuture.wait();
     }
+    DeltaFuture.wait();
     RootFuture.wait();
     Tasks.Deactivate();
     upcxx::barrier();
