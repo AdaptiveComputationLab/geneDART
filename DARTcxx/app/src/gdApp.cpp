@@ -343,6 +343,7 @@ void GDApp::WriteEdgeProbs(){
     typedef upcxx::dist_object<std::string> DistObjString;
 
     std::unordered_map<DART::Edge, DART::ObsRecord> LocalMap = m_EdgeObs.GetLocalMap();
+    std::cout << "[INFO]: Rank " << upcxx::rank_me() << " has " << LocalMap.size() << " edge keys" << std::endl;
     std::ostringstream oss;
     for(const auto& [EdgeK, ORecord] : LocalMap){
         oss << EdgeK.NodeA << ",";
