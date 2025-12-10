@@ -150,7 +150,7 @@ namespace DART {
 
                 DistObjKeys DKeys({});
                 DistObjKeys DValues({});
-                for(const auto& [Key, Value] : *m_DistMap ){
+                for(const auto& [Key, Value] : (*m_DistMap) ){
                     DKeys->push_back(Key);
                     DValues->push_back(Value);
                 }
@@ -173,7 +173,7 @@ namespace DART {
                             " Got Data From " <<
                             Me + Offset << std::endl;
                         std::vector<K> OtherKeys = upcxx::rpc(Me + Offset, WorkKeys, DKeys).wait();
-                        std::vector<V> OtherVals = upcxx::rpc(Me + Offset, WorkVals, DKeys).wait();
+                        std::vector<V> OtherVals = upcxx::rpc(Me + Offset, WorkVals, DValues).wait();
                         for(int j = 0; j < OtherKeys.size(); j++){
                             DKeys->push_back(OtherKeys[j]);
                             DValues->push_back(OtherVals[j]);
@@ -188,7 +188,7 @@ namespace DART {
                     return result;
                 }
                 for(int i = 0; i < DKeys->size(); i++){
-                    result[*DKeys[i]] = *DValues[i];
+                    result[(*DKeys)[i]] = (*DValues)[i];
                 }
                 return result;
             }
