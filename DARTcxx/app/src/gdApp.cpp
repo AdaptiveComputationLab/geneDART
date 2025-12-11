@@ -113,6 +113,7 @@ void GDApp::ObserveEdges(){
         } else {
             PrevDAG = DART::BFS(m_Net, Source);
         }
+        if(PrevDAG.find(Target) == PrevDAG.end()) continue;
         std::vector<DART::Edge> TravEdges = DART::TraverseAll(PrevDAG, Target);
         if(Delta < 0.0) continue;
         DART::ObsRecord Update = {0, 1};
