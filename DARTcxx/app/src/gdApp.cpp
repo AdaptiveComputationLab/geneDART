@@ -139,7 +139,7 @@ void GDApp::ObserveEdges(){
 
             auto Fut = DART::TravFromRoot(PrevDAG,
                     Target, Source, m_Tau, m_Deltas,
-                    m_EdgeObs, m_RNG, m_Opt.GetInt("MaxSamples"));
+                    m_EdgeObs, m_RNG, m_Opt.GetInt("MaxSample"));
             RootFuture = upcxx::when_all(Fut);
             upcxx::progress();
         }
