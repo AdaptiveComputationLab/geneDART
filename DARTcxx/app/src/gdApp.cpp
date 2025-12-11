@@ -83,65 +83,71 @@ void GDApp::ObserveEdges(){
     //And create a local map
     m_EdgeObs.Activate();
     Log1("observing edges");
-
-    std::unordered_map<DART::Edge, double> LocalDeltas = m_Deltas.GetLocalMap();
-    std::unordered_map<std::string, DART::DAG> DAGCache;
-    size_t MaxDAGCacheSize = 100;
+    const std::vector<std::string>& NodeVector = m_Net.GetNodeVector();
+    size_t TaskCount = NodeVector.size();
+    DART::AsyncTaskQueue Tasks(0, TaskCount);
+    size_t LastProgress = 0;
+    upcxx::barrier();
     upcxx::future<> RootFuture = upcxx::make_future();
-    int LastIdx = 0;
-    int Idx = 0;
-    for(const auto& [EndNodes, Delta] : LocalDeltas){
+    upcxx::future<> DeltaFuture = upcxx::make_future();
+    std::unordered_map<DART::Edge, double> RequestedDeltas;
+    std::unordered_map<DART::Edge, std::vector<DART::Edge>> TraversedEdges;
+    while(true){
+        upcxx::progress();
 
-        if(DAGCache.size() > MaxDAGCacheSize){
-            DAGCache.clear();
-        }
-
-        if(upcxx::rank_me() == 0){
-            if(Idx - LastIdx > 1000){
-                LastIdx = Idx;
-                double Progress = 100.0*static_cast<double>(Idx) / static_cast<double>(LocalDeltas.size());
-                std::cout << "[PROGRESS]: " << Progress << std::endl;
+        if(upcxx::rank_me() == 0 && upcxx::rank_n() > 1){
+            size_t NextTask = Tasks.MasterCheck();
+            if(NextTask >= TaskCount) break;
+            if(NextTask - LastProgress > 100){
+                double Progress = static_cast<double>(NextTask);
+                double Total = static_cast<double>(TaskCount);
+                std::cout << "[PROGRESS]: " << 100.0 * Progress/Total << std::endl;
+                LastProgress = NextTask;
             }
-        }
-        Idx++;
-        std::string Source = EndNodes.NodeA;
-        std::string Target = EndNodes.NodeB;
-
-        if(!m_Net.HasNode(Source) || !m_Net.HasNode(Target)){
             continue;
         }
 
-        //Either read the DAG from file
-        //or generate it with BFS
+        size_t MyTask = Tasks.RequestNext().wait();
+        if(MyTask >= TaskCount) break;
+        std::string Source = NodeVector[MyTask];
         DART::DAG PrevDAG;
-        if(DAGCache.find(Source) != DAGCache.end()){
-            PrevDAG = DAGCache.at(Source);
-        } else if(m_Opt.GetString("DAGdir") != ""){
+        if(m_Opt.GetString("DAGdir") != ""){
             std::string DAGPath = m_Opt.GetString("DAGdir") + "/DAG_" + Source + ".csv";
             PrevDAG = ReadCachedDAG(DAGPath);
-            DAGCache[Source] = PrevDAG;
         } else {
             PrevDAG = DART::BFS(m_Net, Source);
-            DAGCache[Source] = PrevDAG;
         }
-        if(PrevDAG.find(Target) == PrevDAG.end()) continue;
-        std::vector<DART::Edge> TravEdges = DART::TraverseAll(PrevDAG, Target);
-        if(Delta < 0.0) continue;
-        DART::ObsRecord Update = {0, 1};
-        if(Delta > m_Tau){
-            Update.ChangeCount = 1;
-            Update.SameCount = 0;
+
+        for(size_t j = MyTask + 1; j < TaskCount; j++){
+            std::string Target = NodeVector[j];
+            if(Target == Source) continue;
+            if(PrevDAG.find(Target) == PrevDAG.end()) continue;
+            DART::Edge EndNodes(Target, Source);
+            std::vector<DART::Edge> TravEdges = DART::TraverseAll(PrevDAG, Target);
+            TraversedEdges.insert({EndNodes, TravEdges});
+            auto Consume = [this, EndNodes, &TraversedEdges, &RootFuture](double Delta){
+                if(Delta < 0.0) return;
+                DART::ObsRecord Update = {0, 1};
+                if(Delta > m_Tau){
+                    Update.ChangeCount = 1;
+                    Update.SameCount = 0;
+                } else {
+                    Update.ChangeCount = 0;
+                    Update.SameCount = 1;
+                }
+                for(const auto& TraversedEdge : TraversedEdges.at(EndNodes)){
+                    auto ObsFuture = m_EdgeObs.Inc(TraversedEdge, Update);
+                    RootFuture = upcxx::when_all(RootFuture, ObsFuture);
+                }
+                TraversedEdges.erase(EndNodes);
+            };
+            auto SubFuture = m_Deltas.AtDef(EndNodes, -1.0).then(Consume);
+            DeltaFuture = upcxx::when_all(DeltaFuture, SubFuture);
         }
-        else{
-            Update.ChangeCount = 0;
-            Update.SameCount = 1;
-        }
-        for(const auto& TravEdgeK : TravEdges){
-            RootFuture = upcxx::when_all(RootFuture, m_EdgeObs.Inc(TravEdgeK, Update));
-        }
-        upcxx::progress();
+        DeltaFuture.wait();
     }
     RootFuture.wait();
+    Tasks.Deactivate();
     upcxx::barrier();
 
     Log1("collecting dist record counts");
