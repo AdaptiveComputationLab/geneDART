@@ -86,10 +86,16 @@ void GDApp::ObserveEdges(){
 
     std::unordered_map<DART::Edge, double> LocalDeltas = m_Deltas.GetLocalMap();
     std::unordered_map<std::string, DART::DAG> DAGCache;
+    size_t MaxDAGCacheSize = 100;
     upcxx::future<> RootFuture = upcxx::make_future();
     int LastIdx = 0;
     int Idx = 0;
     for(const auto& [EndNodes, Delta] : LocalDeltas){
+
+        if(DAGCache.size() > MaxDAGCacheSize){
+            DAGCache.clear();
+        }
+
         if(upcxx::rank_me() == 0){
             if(Idx - LastIdx > 1000){
                 LastIdx = Idx;
