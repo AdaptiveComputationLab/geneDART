@@ -74,6 +74,13 @@ namespace DART {
     std::unordered_map<std::string, double> ComputeCentrTerm(const DAG& Prev,
             const std::string& Source,
             const std::string& Target);
+    
+    upcxx::future<> TravFromRoot(const DAG& G,
+            const std::string& Root,
+            const std::string& Source,
+            const double& Tau,
+            DART::AsyncMap<DART::Edge, double>& DeltaMap,
+            DART::AsyncMap<DART::Edge, DART::ObsRecord>& EdgeObs);
 }
 
 //std specialization hash functions

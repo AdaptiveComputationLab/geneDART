@@ -89,7 +89,6 @@ void GDApp::ObserveEdges(){
     size_t LastProgress = 0;
     upcxx::barrier();
     upcxx::future<> RootFuture = upcxx::make_future();
-    upcxx::future<> DeltaFuture = upcxx::make_future();
     std::unordered_map<DART::Edge, double> RequestedDeltas;
     std::unordered_map<DART::Edge, std::vector<DART::Edge>> TraversedEdges;
     while(true){
@@ -118,33 +117,30 @@ void GDApp::ObserveEdges(){
             PrevDAG = DART::BFS(m_Net, Source);
         }
 
+        //Find the root nodes in the DAG
+        std::unordered_set<std::string> NonRoots;
+        std::unordered_set<std::string> Roots;
+        for(const auto& [Node, PrevNodes] : PrevDAG){
+            for(const auto& PrevNode : PrevNodes){
+                NonRoots.insert(PrevNode);
+            }
+        }
+        for(const auto& [Node, PrevNodes] : PrevDAG){
+            if(NonRoots.find(Node) == NonRoots.end()){
+                Roots.insert(Node);
+            }
+        }
+
         for(size_t j = MyTask + 1; j < TaskCount; j++){
             std::string Target = NodeVector[j];
             if(Target == Source) continue;
-            if(PrevDAG.find(Target) == PrevDAG.end()) continue;
-            DART::Edge EndNodes(Target, Source);
-            std::vector<DART::Edge> TravEdges = DART::TraverseAll(PrevDAG, Target);
-            TraversedEdges.insert({EndNodes, TravEdges});
-            auto Consume = [this, EndNodes, &TraversedEdges, &RootFuture](double Delta){
-                if(Delta < 0.0) return;
-                DART::ObsRecord Update = {0, 1};
-                if(Delta > m_Tau){
-                    Update.ChangeCount = 1;
-                    Update.SameCount = 0;
-                } else {
-                    Update.ChangeCount = 0;
-                    Update.SameCount = 1;
-                }
-                for(const auto& TraversedEdge : TraversedEdges.at(EndNodes)){
-                    auto ObsFuture = m_EdgeObs.Inc(TraversedEdge, Update);
-                    RootFuture = upcxx::when_all(RootFuture, ObsFuture);
-                }
-                TraversedEdges.erase(EndNodes);
-            };
-            auto SubFuture = m_Deltas.AtDef(EndNodes, -1.0).then(Consume);
-            DeltaFuture = upcxx::when_all(DeltaFuture, SubFuture);
+            if(Roots.find(Target) == Roots.end()) continue;
+
+            auto Fut = DART::TravFromRoot(PrevDAG,
+                    Target, Source, m_Tau, m_Deltas, m_EdgeObs);
+            RootFuture = upcxx::when_all(Fut);
+            upcxx::progress();
         }
-        DeltaFuture.wait();
     }
     RootFuture.wait();
     Tasks.Deactivate();

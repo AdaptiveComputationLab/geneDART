@@ -183,4 +183,40 @@ namespace DART {
         return EdgesSeen;
     }
 
+    
+
+    upcxx::future<> RootExapnd(const DAG& G,
+            const std::string& Current,
+            const std::string& Source,
+            const double& Tau,
+            DART::ObsRecord Update,
+            DART::AsyncMap<DART::Edge, double>& DeltaMap,
+            DART::AsyncMap<DART::Edge, DART::ObsRecord>& EdgeObs){
+        upcxx::future<> Fut = upcxx::make_future();
+        if(Current == Source) return Fut;
+        double Delta = DeltaMap.AtDef(DART::Edge{Current, Source}, -1.0).wait();
+        if(Delta > Tau){
+            Update.ChangeCount++;
+        } else if(Delta > 0.0) {
+            Update.SameCount++;
+        }
+        for(const auto& Next : G.at(Current)){
+            DART::Edge EdgeK(Current, Next);
+            Fut = upcxx::when_all(Fut,EdgeObs.Inc(EdgeK, Update));
+            Fut = upcxx::when_all(Fut,
+                    RootExapnd(G, Next, Source, Tau, Update, DeltaMap, EdgeObs));
+        }
+        return Fut;
+    }
+
+    upcxx::future<> TravFromRoot(const DAG& G,
+            const std::string& Root,
+            const std::string& Source,
+            const double& Tau,
+            DART::AsyncMap<DART::Edge, double>& DeltaMap,
+            DART::AsyncMap<DART::Edge, DART::ObsRecord>& EdgeObs){
+        DART::ObsRecord Update{0,0};
+        return RootExapnd(G, Root, Source, Tau, Update, DeltaMap, EdgeObs);
+    }
+
 }
