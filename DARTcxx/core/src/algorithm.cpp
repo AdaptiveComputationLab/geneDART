@@ -204,6 +204,7 @@ namespace DART {
             Update.SameCount++;
         }
 
+        std::cout << "current = " << Current << std::endl;
         std::unordered_set<std::string> NextNodes = G.at(Current);
         size_t SampleSize = std::min(NextNodes.size(), MaxExpand);
         std::vector<std::string> NextSample = Rand.NodeSample(NextNodes, SampleSize);
