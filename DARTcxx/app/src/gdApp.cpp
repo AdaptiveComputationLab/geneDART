@@ -39,6 +39,7 @@ Options HandleArgs(const int &argc, char **argv){
     Opt.AddInt("threads", "th", "1", "threads to use in the sampler");
     Opt.AddInt("chains", "c", "4", "chains to run with the sampler");
     Opt.AddInt("seed", "sd", "0", "rng seed. 0 generates one automatically");
+    Opt.AddInt("MaxSample", "m", "1000", "maximum sample size for traversal tiebreak");
     Opt.AddString("DAGdir", "d", "", "if set, use precomputed and cached DAGs at this directory");
     Opt.ParseArgs(argc, argv);
     return Opt;
@@ -137,7 +138,8 @@ void GDApp::ObserveEdges(){
             if(Roots.find(Target) == Roots.end()) continue;
 
             auto Fut = DART::TravFromRoot(PrevDAG,
-                    Target, Source, m_Tau, m_Deltas, m_EdgeObs);
+                    Target, Source, m_Tau, m_Deltas,
+                    m_EdgeObs, m_RNG, m_Opt.GetInt("MaxSamples"));
             RootFuture = upcxx::when_all(Fut);
             upcxx::progress();
         }

@@ -1,6 +1,7 @@
 #pragma once
 #include "parallel.hpp"
 #include "networks.hpp"
+#include "rng.hpp"
 #include <unordered_map>
 #include <unordered_set>
 
@@ -80,7 +81,9 @@ namespace DART {
             const std::string& Source,
             const double& Tau,
             DART::AsyncMap<DART::Edge, double>& DeltaMap,
-            DART::AsyncMap<DART::Edge, DART::ObsRecord>& EdgeObs);
+            DART::AsyncMap<DART::Edge, DART::ObsRecord>& EdgeObs,
+            RNG& Rand,
+            size_t MaxExpand);
 }
 
 //std specialization hash functions

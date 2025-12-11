@@ -1,6 +1,7 @@
 #include "algorithm.hpp"
 #include "parallel.hpp"
 #include <queue>
+#include <algorithm>
 
 namespace DART {
 
@@ -191,7 +192,9 @@ namespace DART {
             const double& Tau,
             DART::ObsRecord Update,
             DART::AsyncMap<DART::Edge, double>& DeltaMap,
-            DART::AsyncMap<DART::Edge, DART::ObsRecord>& EdgeObs){
+            DART::AsyncMap<DART::Edge, DART::ObsRecord>& EdgeObs,
+            RNG& Rand,
+            size_t MaxExpand){
         upcxx::future<> Fut = upcxx::make_future();
         if(Current == Source) return Fut;
         double Delta = DeltaMap.AtDef(DART::Edge{Current, Source}, -1.0).wait();
@@ -200,11 +203,17 @@ namespace DART {
         } else if(Delta > 0.0) {
             Update.SameCount++;
         }
-        for(const auto& Next : G.at(Current)){
+
+        std::unordered_set<std::string> NextNodes = G.at(Current);
+        size_t SampleSize = std::min(NextNodes.size(), MaxExpand);
+        std::vector<std::string> NextSample = Rand.NodeSample(NextNodes, SampleSize);
+        
+        for(const auto& Next : NextSample){
             DART::Edge EdgeK(Current, Next);
             Fut = upcxx::when_all(Fut,EdgeObs.Inc(EdgeK, Update));
             Fut = upcxx::when_all(Fut,
-                    RootExapnd(G, Next, Source, Tau, Update, DeltaMap, EdgeObs));
+                    RootExapnd(G, Next, Source, Tau, Update,
+                        DeltaMap, EdgeObs, Rand, MaxExpand));
         }
         return Fut;
     }
@@ -214,9 +223,12 @@ namespace DART {
             const std::string& Source,
             const double& Tau,
             DART::AsyncMap<DART::Edge, double>& DeltaMap,
-            DART::AsyncMap<DART::Edge, DART::ObsRecord>& EdgeObs){
+            DART::AsyncMap<DART::Edge, DART::ObsRecord>& EdgeObs,
+            RNG& Rand,
+            size_t MaxExpand){
         DART::ObsRecord Update{0,0};
-        return RootExapnd(G, Root, Source, Tau, Update, DeltaMap, EdgeObs);
+        return RootExapnd(G, Root, Source, Tau, Update,
+                DeltaMap, EdgeObs, Rand, MaxExpand);
     }
 
 }

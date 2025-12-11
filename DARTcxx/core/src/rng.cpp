@@ -1,5 +1,6 @@
 #include "rng.hpp"
 #include <chrono>
+#include <algorithm>
 
 RNG::RNG(uint32_t Seed){
     if(Seed == 0){
@@ -26,4 +27,11 @@ int RNG::RandInt(int Start, int End){
 double RNG::RandDouble(double Start, double End){
     std::uniform_real_distribution<double> Dist(Start, End);
     return Dist(m_PRNG);
+}
+
+std::vector<std::string> RNG::NodeSample(std::unordered_set<std::string> NodeSet, size_t SampleSize){
+    std::vector<std::string> Sample;
+    Sample.resize(SampleSize);
+    std::sample(NodeSet.begin(), NodeSet.end(), Sample.begin(), Sample.end(), m_PRNG);
+    return Sample;
 }
