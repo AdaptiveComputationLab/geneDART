@@ -85,6 +85,7 @@ void GDApp::ObserveEdges(){
     Log1("observing edges");
 
     std::unordered_map<DART::Edge, double> LocalDeltas = m_Deltas.GetLocalMap();
+    std::unordered_map<std::string, DART::DAG> DAGCache;
     upcxx::future<> RootFuture = upcxx::make_future();
     int LastIdx = 0;
     int Idx = 0;
@@ -107,11 +108,15 @@ void GDApp::ObserveEdges(){
         //Either read the DAG from file
         //or generate it with BFS
         DART::DAG PrevDAG;
-        if(m_Opt.GetString("DAGdir") != ""){
+        if(DAGCache.find(Source) != DAGCache.end()){
+            PrevDAG = DAGCache.at(Source);
+        } else if(m_Opt.GetString("DAGdir") != ""){
             std::string DAGPath = m_Opt.GetString("DAGdir") + "/DAG_" + Source + ".csv";
             PrevDAG = ReadCachedDAG(DAGPath);
+            DAGCache[Source] = PrevDAG;
         } else {
             PrevDAG = DART::BFS(m_Net, Source);
+            DAGCache[Source] = PrevDAG;
         }
         if(PrevDAG.find(Target) == PrevDAG.end()) continue;
         std::vector<DART::Edge> TravEdges = DART::TraverseAll(PrevDAG, Target);
