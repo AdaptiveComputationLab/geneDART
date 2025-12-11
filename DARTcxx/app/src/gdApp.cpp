@@ -99,6 +99,11 @@ void GDApp::ObserveEdges(){
         Idx++;
         std::string Source = EndNodes.NodeA;
         std::string Target = EndNodes.NodeB;
+
+        if(!m_Net.HasNode(Source) || !m_Net.HasNode(Target)){
+            continue;
+        }
+
         //Either read the DAG from file
         //or generate it with BFS
         DART::DAG PrevDAG;
