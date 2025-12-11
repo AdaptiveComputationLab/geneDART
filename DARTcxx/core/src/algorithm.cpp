@@ -207,6 +207,7 @@ namespace DART {
         std::cout << "current = " << Current << std::endl;
         std::unordered_set<std::string> NextNodes = G.at(Current);
         size_t SampleSize = std::min(NextNodes.size(), MaxExpand);
+        if(SampleSize == 0) return Fut;
         std::vector<std::string> NextSample = Rand.NodeSample(NextNodes, SampleSize);
         
         for(const auto& Next : NextSample){
