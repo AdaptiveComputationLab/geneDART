@@ -21,10 +21,12 @@ bool TestComputeDeltas(){
     ExprB["C"][0] = 2.0;
     upcxx::barrier();
 
+    std::vector<std::string> LocalSources;
     std::unordered_map<DART::Edge, double> Deltas = DART::ComputeDeltas(
             ExprA,
             ExprB,
             NodeVector,
+            LocalSources,
             true);
     upcxx::barrier();
 

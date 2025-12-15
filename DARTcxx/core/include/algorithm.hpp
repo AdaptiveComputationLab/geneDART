@@ -26,12 +26,14 @@ namespace DART {
      *@param Deltas a ref to AsyncMap<Edge, double> a map of edges -> delta as an AsyncMap<Edge, double>
      *@param ExprA a map of nodename -> expr vector
      *@param ExprB a map of nodename -> expr vector
+     *@param LocalSources a vector passed by ref of node names
      *@param Verbose set to true to print progress from rank 0
      *@return std::unordered_map<Edge, double> map of local deltas
      */
     std::unordered_map<Edge, double> ComputeDeltas(const ExprMap& ExprA,
                                           const ExprMap& ExprB,
                                           const std::vector<std::string>& NodeVector,
+                                          std::vector<std::string>& LocalSources,
                                           const bool& Verbose);
 
     /**

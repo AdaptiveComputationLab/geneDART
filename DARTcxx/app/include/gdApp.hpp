@@ -80,6 +80,7 @@ class GDApp {
         DART::PhenoLabels m_PLabels;
         DART::Network m_Net;
         std::unordered_map<DART::Edge, double> m_Deltas;
+        std::vector<std::string> m_LocalSources;
         DART::AsyncMap<DART::Edge, DART::ObsRecord> m_EdgeObs;
         std::unordered_map<DART::ObsRecord, int> m_RecordCounts;
         double m_Tau;

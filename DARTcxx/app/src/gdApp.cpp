@@ -70,6 +70,7 @@ void GDApp::ComputeDeltas(){
     m_Deltas = DART::ComputeDeltas(m_Expr.ExprA,
                                    m_Expr.ExprB,
                                    NodesWithExpr,
+                                   m_LocalSources,
                                    true);
 
     upcxx::barrier();
@@ -81,32 +82,24 @@ void GDApp::ObserveEdges(){
     //And create a local map
     m_EdgeObs.Activate();
     Log1("observing edges");
-    const std::vector<std::string>& NodeVector = m_Net.GetNodeVector();
-    size_t TaskCount = NodeVector.size();
-    DART::AsyncTaskQueue Tasks(0, TaskCount);
+    size_t NextTask = 0;
     size_t LastProgress = 0;
     upcxx::barrier();
     upcxx::future<> RootFuture = upcxx::make_future();
-    std::unordered_map<DART::Edge, double> RequestedDeltas;
-    std::unordered_map<DART::Edge, std::vector<DART::Edge>> TraversedEdges;
-    while(true){
+
+    for(const auto& Source : m_LocalSources){
         upcxx::progress();
 
         if(upcxx::rank_me() == 0 && upcxx::rank_n() > 1){
-            size_t NextTask = Tasks.MasterCheck();
-            if(NextTask >= TaskCount) break;
             if(NextTask - LastProgress > 100){
                 double Progress = static_cast<double>(NextTask);
-                double Total = static_cast<double>(TaskCount);
+                double Total = static_cast<double>(m_LocalSources.size());
                 std::cout << "[PROGRESS]: " << 100.0 * Progress/Total << std::endl;
                 LastProgress = NextTask;
             }
-            continue;
         }
+        NextTask++;
 
-        size_t MyTask = Tasks.RequestNext().wait();
-        if(MyTask >= TaskCount) break;
-        std::string Source = NodeVector[MyTask];
         DART::DAG PrevDAG;
         if(m_Opt.GetString("DAGdir") != ""){
             std::string DAGPath = m_Opt.GetString("DAGdir") + "/DAG_" + Source + ".csv";
@@ -129,20 +122,28 @@ void GDApp::ObserveEdges(){
             }
         }
 
-        for(size_t j = MyTask + 1; j < TaskCount; j++){
-            std::string Target = NodeVector[j];
+        for(const auto& Target : Roots){
             if(Target == Source) continue;
-            if(Roots.find(Target) == Roots.end()) continue;
+            DART::Edge EndNodes(Source, Target);
+            if(m_Deltas.find(EndNodes) == m_Deltas.end()) continue;
 
-            auto Fut = DART::TravFromRoot(PrevDAG,
-                    Target, Source, m_Tau, m_Deltas,
-                    m_EdgeObs, m_RNG, m_Opt.GetInt("MaxSample"));
+            double Delta = m_Deltas.at(EndNodes);
+            DART::ObsRecord Update{0, 0};
+            if(Delta > m_Tau){
+                Update.ChangeCount = 1;
+            } else {
+                Update.SameCount = 1;
+            }
+            auto Fut = DART::CountObservations(PrevDAG,
+                    Target,
+                    Update,
+                    m_EdgeObs);
+
             RootFuture = upcxx::when_all(Fut);
             upcxx::progress();
         }
     }
     RootFuture.wait();
-    Tasks.Deactivate();
     upcxx::barrier();
 
     Log1("collecting dist record counts");

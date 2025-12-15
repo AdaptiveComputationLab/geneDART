@@ -14,6 +14,7 @@ namespace DART {
     std::unordered_map<Edge, double> ComputeDeltas(const ExprMap& ExprA,
                                                    const ExprMap& ExprB,
                                                    const std::vector<std::string>& NodeVector,
+                                                   std::vector<std::string>& LocalSources,
                                                    const bool& Verbose){
 
         std::unordered_map<Edge, double> ResultDeltas;
@@ -39,7 +40,9 @@ namespace DART {
                         100.0 * Progress/Total << std::endl;
                 }
             }
-            for(size_t j = i+1; j < Domain.TotalSize; j++){
+            LocalSources.push_back(NodeVector[i]);
+            for(size_t j = 0; j < Domain.TotalSize; j++){
+                if(i == j) continue;
                 Edge EdgeK(NodeVector[i], NodeVector[j]);
                 double MeanAI = VectorMean(ExprA.at(NodeVector[i]));
                 double MeanAJ = VectorMean(ExprA.at(NodeVector[j]));
