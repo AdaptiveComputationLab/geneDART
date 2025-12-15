@@ -95,13 +95,11 @@ void GDApp::ObserveEdges(){
     for(const auto& Source : m_LocalSources){
         upcxx::progress();
 
-        if(upcxx::rank_me() == 0 && upcxx::rank_n() > 1){
-            if(NextTask - LastProgress > 100){
-                double Progress = static_cast<double>(NextTask);
-                double Total = static_cast<double>(m_LocalSources.size());
-                std::cout << "[PROGRESS]: " << 100.0 * Progress/Total << std::endl;
-                LastProgress = NextTask;
-            }
+        if(upcxx::rank_me() == 0){
+            double Progress = static_cast<double>(NextTask);
+            double Total = static_cast<double>(m_LocalSources.size());
+            std::cout << "[PROGRESS]: " << 100.0 * Progress/Total << std::endl;
+            LastProgress = NextTask;
         }
         NextTask++;
 
@@ -119,21 +117,7 @@ void GDApp::ObserveEdges(){
             PrevDAG = DART::BFS(m_Net, Source);
         }
 
-        //Find the root nodes in the DAG
-        std::unordered_set<std::string> NonRoots;
-        std::unordered_set<std::string> Roots;
-        for(const auto& [Node, PrevNodes] : PrevDAG){
-            for(const auto& PrevNode : PrevNodes){
-                NonRoots.insert(PrevNode);
-            }
-        }
-        for(const auto& [Node, PrevNodes] : PrevDAG){
-            if(NonRoots.find(Node) == NonRoots.end()){
-                Roots.insert(Node);
-            }
-        }
-
-        for(const auto& Target : Roots){
+        for(const auto& [Target, PrevList] : PrevDAG){
             if(Target == Source) continue;
             DART::Edge EndNodes(Source, Target);
             if(m_Deltas.find(EndNodes) == m_Deltas.end()) continue;
