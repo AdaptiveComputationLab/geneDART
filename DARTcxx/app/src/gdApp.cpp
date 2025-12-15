@@ -293,7 +293,7 @@ void GDApp::RunSampler(){
         } else {
             //Other ranks will yield so the OS can schedule the sampler
             auto BarrierFuture = upcxx::barrier_async();
-            while(!BarrierFuture.is_ready()){
+            while(!BarrierFuture.ready()){
                 upcxx::progress();
                 std::this_thread::sleep_for(std::chrono::seconds(1));
             }
