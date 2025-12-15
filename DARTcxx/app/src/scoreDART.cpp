@@ -52,7 +52,7 @@ int main(int argc, char** argv){
         Log1("bayes sample " + std::to_string(i));
         DART::NodeSet SeenThisSample;
         DART::Network SampledNet;
-        upcxx::future<> RootFuture;
+        upcxx::future<> RootFuture = upcxx::make_future();
         for(const auto& [EdgeK, ProbVec] : EdgeProbs){
             std::string NodeA = EdgeK.NodeA;
             std::string NodeB = EdgeK.NodeB;
