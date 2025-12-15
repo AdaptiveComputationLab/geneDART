@@ -26,6 +26,11 @@ double CalcQ(double Rho,
     return Numerator / Denominator;
 }
 
+bool FileExists(const std::string& filepath){
+    std::ifstream f(filepath.c_str());
+    return f.good();
+}
+
 Options HandleArgs(const int &argc, char **argv){
     Options Opt;
     Opt.AddString("expr", "e", "", "path to expression file (CSV)", true);
@@ -103,8 +108,14 @@ void GDApp::ObserveEdges(){
         DART::DAG PrevDAG;
         if(m_Opt.GetString("DAGdir") != ""){
             std::string DAGPath = m_Opt.GetString("DAGdir") + "/DAG_" + Source + ".csv";
-            PrevDAG = ReadCachedDAG(DAGPath);
+            if(FileExists(DAGPath)){
+                PrevDAG = ReadCachedDAG(DAGPath);
+            } else {
+                if(!m_Net.HasNode(Source)) continue;
+                PrevDAG = DART::BFS(m_Net, Source);
+            }
         } else {
+            if(!m_Net.HasNode(Source)) continue;
             PrevDAG = DART::BFS(m_Net, Source);
         }
 
