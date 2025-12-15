@@ -74,13 +74,24 @@ namespace DART {
     class AsyncMap {
         private:
             DistObjMap<K,V> m_DistMap;
+            std::function<int(const K&)> m_KeyToRankFunc;
+
             int KeyToRank(const K& Key){
+                return m_KeyToRankFunc(Key);
+            }
+
+            static int DefaultKeyToRank(const K& Key){
                 return std::hash<K>{}(Key) % upcxx::rank_n();
             }
         public:
 
             AsyncMap() :
-                m_DistMap(){}
+                m_DistMap(),
+                m_KeyToRankFunc(DefaultKeyToRank){}
+
+            AsyncMap(std::function<int(const K&)> KeyToRankFunc) :
+                m_DistMap(),
+                m_KeyToRankFunc(KeyToRankFunc){}
 
             bool IsActive(){
                 return m_DistMap.is_active();
