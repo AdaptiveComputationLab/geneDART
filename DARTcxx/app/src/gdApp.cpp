@@ -47,8 +47,7 @@ Options HandleArgs(const int &argc, char **argv){
 
 GDApp::GDApp(const Options& Opt) :
     m_Opt(Opt),
-    m_RNG(Opt.GetInt("seed")) {
- }
+    m_RNG(Opt.GetInt("seed")){}
 
 void GDApp::ReadDataFiles(){
     Log1("Reading phenotype labels from " + m_Opt.GetString("pheno"));
