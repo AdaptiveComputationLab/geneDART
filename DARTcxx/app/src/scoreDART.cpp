@@ -85,7 +85,7 @@ int main(int argc, char** argv){
         Log1("this sample has " + std::to_string(EdgeVector.size()) + " edges");
 
         DART::LinearDomain Domain(NodeVector.size());
-        RootFuture = upcxx::make_future();
+        auto CentrFuture = upcxx::make_future();
         for(uint ni = Domain.LocalOffset; ni < Domain.LocalOffset + Domain.LocalSize; ni++){
             DART::DAG SampleDAG = DART::BFS(SampledNet, NodeVector[ni]);
             for(uint nj = ni + 1; nj < NodeVector.size(); nj++){
@@ -93,11 +93,11 @@ int main(int argc, char** argv){
                         NodeVector[ni], NodeVector[nj]);
                 for(const auto& [Node, Centr] : CentrTerm){
                     double IncValue = Centr / static_cast<double>(Opt.GetInt("bayes"));
-                    RootFuture = upcxx::when_all(RootFuture, NodeCentrMap.Inc(Node, IncValue));
+                    CentrFuture = upcxx::when_all(RootFuture, NodeCentrMap.Inc(Node, IncValue));
                 }
             }
         }
-        RootFuture.wait();
+        CentrFuture.wait();
     }
     upcxx::barrier();
     Log1("read " + std::to_string(EdgeProbs.size()) + " edges");
