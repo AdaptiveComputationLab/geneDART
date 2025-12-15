@@ -63,16 +63,14 @@ void GDApp::ReadDataFiles(){
 void GDApp::ComputeDeltas(){
     Log1("computing deltas");
     std::vector<std::string> NodesWithExpr;
-   for(const auto& [Node, ExprVec] : m_Expr.ExprA){
+    for(const auto& [Node, ExprVec] : m_Expr.ExprA){
         NodesWithExpr.push_back(Node);
     }
 
-    m_Deltas.Activate();
-    DART::ComputeDeltas(m_Deltas,
-            m_Expr.ExprA,
-            m_Expr.ExprB,
-            NodesWithExpr,
-            true);
+    m_Deltas = DART::ComputeDeltas(m_Expr.ExprA,
+                                   m_Expr.ExprB,
+                                   NodesWithExpr,
+                                   true);
 
     upcxx::barrier();
 }
@@ -200,23 +198,21 @@ DART::DAG GDApp::ReadCachedDAG(std::string FName){
 
 void GDApp::EstimateTau(){
     Log1("estimating tau");
-    size_t NumNodes = m_Expr.ExprA.size();
-    size_t NumNodePairs = NumNodes*(NumNodes - 1)/2;
+    size_t NumLocalKeys = m_Deltas.size();
     double SamplePortion = m_Opt.GetDouble("tauSampleSize");
-    double SampleSizeD = std::floor(SamplePortion*static_cast<double>(NumNodePairs));
+    double SampleSizeD = std::floor(SamplePortion*static_cast<double>(NumLocalKeys));
     size_t SampleSize = static_cast<size_t>(SampleSizeD);
 
-    std::vector<std::string> NodeVec;
-    NodeVec.reserve(NumNodes);
-    for(const auto& [Node, NodeExpr] : m_Expr.ExprA){
-        NodeVec.push_back(Node);
+    std::vector<DART::Edge> DeltaKeyVec;
+    DeltaKeyVec.reserve(NumLocalKeys);
+    for(const auto& [Edge, Delta] : m_Deltas){
+        DeltaKeyVec.push_back(Edge);
     }
 
     double PctThreshold = m_Opt.GetDouble("threshold");
     std::vector<double> Samples;
     DART::AsyncTaskQueue Tasks(0, SampleSize);
     size_t LastProgress = 0;
-    upcxx::future<> RootFuture = upcxx::make_future();
     while(true){
         size_t MyTask = Tasks.RequestNext().wait();
         if(MyTask >= SampleSize) break;
@@ -228,18 +224,10 @@ void GDApp::EstimateTau(){
                 LastProgress = MyTask;
             }
         }
-        std::string NodeA = NodeVec[m_RNG.RandInt( 0, NumNodes - 1)];
-        std::string NodeB = NodeVec[m_RNG.RandInt(0, NumNodes - 1)];
-        while(NodeB == NodeA) NodeB = NodeVec[m_RNG.RandInt(0, NumNodes - 1)];
-
-        auto Future = m_Deltas.At(DART::Edge(NodeA, NodeB)).then(
-            [&Samples](double value){
-                Samples.push_back(value);
-            });
-        RootFuture = upcxx::when_all(RootFuture, Future);
-        upcxx::progress();
+        DART::Edge SampledEndNodes = DeltaKeyVec[m_RNG.RandInt(0, NumLocalKeys - 1)];
+        double SampDelta = m_Deltas.at(SampledEndNodes);
+        Samples.push_back(SampDelta);
     }
-    RootFuture.wait();
     std::sort(Samples.begin(), Samples.end());
     size_t TargetIDX = static_cast<double>(std::floor((PctThreshold/100.0)*static_cast<double>(Samples.size())));
     if(TargetIDX == Samples.size()){

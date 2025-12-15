@@ -27,12 +27,12 @@ namespace DART {
      *@param ExprA a map of nodename -> expr vector
      *@param ExprB a map of nodename -> expr vector
      *@param Verbose set to true to print progress from rank 0
+     *@return std::unordered_map<Edge, double> map of local deltas
      */
-    void ComputeDeltas(AsyncMap<Edge, double>& Deltas,
-                                         const ExprMap& ExprA,
-                                         const ExprMap& ExprB,
-                                         const std::vector<std::string>& NodeVector,
-                                         const bool& Verbose);
+    std::unordered_map<Edge, double> ComputeDeltas(const ExprMap& ExprA,
+                                          const ExprMap& ExprB,
+                                          const std::vector<std::string>& NodeVector,
+                                          const bool& Verbose);
 
     /**
      *@brief perform BFS on the input topology starting from the source node
@@ -80,7 +80,7 @@ namespace DART {
             const std::string& Root,
             const std::string& Source,
             const double& Tau,
-            DART::AsyncMap<DART::Edge, double>& DeltaMap,
+            const std::unordered_map<DART::Edge, double>& DeltaMap,
             DART::AsyncMap<DART::Edge, DART::ObsRecord>& EdgeObs,
             RNG& Rand,
             size_t MaxExpand);

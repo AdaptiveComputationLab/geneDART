@@ -11,11 +11,13 @@ namespace DART {
         return *this;
     }
 
-    void ComputeDeltas(AsyncMap<Edge, double>& Deltas,
-            const ExprMap& ExprA,
-            const ExprMap& ExprB,
-            const std::vector<std::string>& NodeVector,
-            const bool& Verbose){
+    std::unordered_map<Edge, double> ComputeDeltas(const ExprMap& ExprA,
+                                                   const ExprMap& ExprB,
+                                                   const std::vector<std::string>& NodeVector,
+                                                   const bool& Verbose){
+
+        std::unordered_map<Edge, double> ResultDeltas;
+
         size_t NumNodes = ExprA.size();
 
         if(NumNodes != ExprB.size()){
@@ -27,7 +29,6 @@ namespace DART {
 
 
         LinearDomain Domain(NumNodes);
-        upcxx::future<> RootFuture = upcxx::make_future<>();
 
         for(size_t i = Domain.LocalOffset; i < Domain.LocalSize + Domain.LocalOffset; i++){
             if(upcxx::rank_me() == 0 && Verbose){
@@ -49,13 +50,12 @@ namespace DART {
                 double ChangeB = MeanBI - MeanBJ;
                 double Delta = std::abs(ChangeA - ChangeB);
                 
-                auto Future = Deltas.Insert(EdgeK, Delta);
-                RootFuture = upcxx::when_all(RootFuture, Future);
-                upcxx::progress();
+                ResultDeltas.insert({EdgeK, Delta});
             }
         }
-        RootFuture.wait();
         upcxx::barrier();
+
+        return ResultDeltas;
     }
 
     DAG BFS(const Network& Topology, const std::string& Source){
@@ -191,13 +191,16 @@ namespace DART {
             const std::string& Source,
             const double& Tau,
             DART::ObsRecord Update,
-            DART::AsyncMap<DART::Edge, double>& DeltaMap,
+            const std::unordered_map<Edge, double>& DeltaMap,
             DART::AsyncMap<DART::Edge, DART::ObsRecord>& EdgeObs,
             RNG& Rand,
             size_t MaxExpand){
         upcxx::future<> Fut = upcxx::make_future();
         if(Current == Source) return Fut;
-        double Delta = DeltaMap.AtDef(DART::Edge{Current, Source}, -1.0).wait();
+        double Delta = 0.0;
+        if(DeltaMap.find(DART::Edge{Current, Source}) != DeltaMap.end()){
+            Delta = DeltaMap.at(DART::Edge{Current, Source});
+        }
         if(Delta > Tau){
             Update.ChangeCount++;
         } else if(Delta > 0.0) {
@@ -222,7 +225,7 @@ namespace DART {
             const std::string& Root,
             const std::string& Source,
             const double& Tau,
-            DART::AsyncMap<DART::Edge, double>& DeltaMap,
+            const std::unordered_map<Edge, double>& DeltaMap,
             DART::AsyncMap<DART::Edge, DART::ObsRecord>& EdgeObs,
             RNG& Rand,
             size_t MaxExpand){

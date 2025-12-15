@@ -18,34 +18,37 @@ bool TestComputeDeltas(){
         ExprB[NODENAMES[i]] = std::vector({1.0});
         NodeVector.push_back(NODENAMES[i]);
     }
-    ExprB["C"][0] = 2.0; 
+    ExprB["C"][0] = 2.0;
     upcxx::barrier();
-    
-    DART::AsyncMap<DART::Edge, double> Deltas;
-    Deltas.Activate();
-    DART::ComputeDeltas(Deltas,
+
+    std::unordered_map<DART::Edge, double> Deltas = DART::ComputeDeltas(
             ExprA,
             ExprB,
             NodeVector,
             true);
     upcxx::barrier();
 
-    double AB = Deltas.At(DART::Edge("A", "B")).wait();
-    upcxx::barrier();
-    if(AB > Eps){
-        LogMsg("Rank " + std::to_string(upcxx::rank_me()) +
-                " expected Deltas[{\"A\", \"B\"}] to be 0.0(eps) but got " +
-                std::to_string(AB));
-        return false;
+    // Each rank only has a subset of edges, so check if edge exists locally
+    auto ABIter = Deltas.find(DART::Edge("A", "B"));
+    if(ABIter != Deltas.end()){
+        double AB = ABIter->second;
+        if(AB > Eps){
+            LogMsg("Rank " + std::to_string(upcxx::rank_me()) +
+                    " expected Deltas[{\"A\", \"B\"}] to be 0.0(eps) but got " +
+                    std::to_string(AB));
+            return false;
+        }
     }
 
-    double AC = Deltas.At(DART::Edge("A", "C")).wait();
-    upcxx::barrier();
-    if(std::abs(1.0 - AC) > Eps){
-        LogMsg("Rank " + std::to_string(upcxx::rank_me()) +
-                " expected Deltas[{\"A\", \"C\"}] to be 2.0(eps) but got " +
-                std::to_string(AC));
-        return false;
+    auto ACIter = Deltas.find(DART::Edge("A", "C"));
+    if(ACIter != Deltas.end()){
+        double AC = ACIter->second;
+        if(std::abs(1.0 - AC) > Eps){
+            LogMsg("Rank " + std::to_string(upcxx::rank_me()) +
+                    " expected Deltas[{\"A\", \"C\"}] to be 2.0(eps) but got " +
+                    std::to_string(AC));
+            return false;
+        }
     }
     return true;
 }
