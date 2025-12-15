@@ -4,6 +4,8 @@
 #include <fstream>
 #include <cmath>
 #include <sstream>
+#include <chrono>
+#include <thread>
 
 double CalcQ(double Rho,
         double Alpha,
@@ -286,8 +288,19 @@ void GDApp::RunSampler(){
             " output file=tempSamples.csv";
         if(upcxx::rank_me() == 0){
             std::system(CMD.c_str());
+            auto BarrierFuture = upcxx::barrier_async();
+            BarrierFuture.wait();
+        } else {
+            //Other ranks will yield so the OS can schedule the sampler
+            auto BarrierFuture = upcxx::barrier_async();
+            while(!BarrierFuture.is_ready()){
+                upcxx::progress();
+                std::this_thread::sleep_for(std::chrono::seconds(1));
+            }
         }
         upcxx::barrier();
+    
+
         std::vector<DART::CSVRecord> SampleRecords = DART::ReadCSV("tempSamples.csv");
         std::unordered_map<std::string, size_t> SampleHeaderMap;
         for(size_t hi = 0; hi < SampleRecords[0].size(); hi++){
