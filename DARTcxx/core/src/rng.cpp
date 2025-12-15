@@ -34,3 +34,23 @@ std::vector<std::string> RNG::NodeSample(std::unordered_set<std::string> NodeSet
     std::sample(NodeSet.begin(), NodeSet.end(), std::back_inserter(Sample), SampleSize, m_PRNG);
     return Sample;
 }
+
+RNGSync::RNGSync(uint32_t Seed){
+    m_PRNG.seed(Seed);
+}
+
+int RNGSync::RandInt(int Start, int End){
+    std::uniform_int_distribution<int> Dist(Start, End);
+    return Dist(m_PRNG);
+}
+
+double RNGSync::RandDouble(double Start, double End){
+    std::uniform_real_distribution<double> Dist(Start, End);
+    return Dist(m_PRNG);
+}
+
+std::vector<std::string> RNGSync::NodeSample(std::unordered_set<std::string> NodeSet, size_t SampleSize){
+    std::vector<std::string> Sample;
+    std::sample(NodeSet.begin(), NodeSet.end(), std::back_inserter(Sample), SampleSize, m_PRNG);
+    return Sample;
+}

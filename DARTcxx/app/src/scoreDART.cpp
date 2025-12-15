@@ -34,22 +34,22 @@ int main(int argc, char** argv){
     Opt.AddString("edgeProbs", "e", "", "path to edge prob CSV file", true);
     Opt.AddString("outputFile", "o", "", "path to output node score CSV file", true);
     Opt.AddInt("bayes", "b", "", "number of bayes samples", true);
-    Opt.AddInt("seed", "s", "0", "seed for RNG, 0 generates a seed for you", false);
+    Opt.AddInt("seed", "s", "0", "seed for RNG", false);
     Opt.ParseArgs(argc, argv);
 
     uint64_t Seed = static_cast<uint64_t>(Opt.GetInt("seed"));
-    if(Seed != 0) Seed += upcxx::rank_me();
-    RNG Rgen(Seed);
+    RNGSync Rgen(Seed);
 
     std::unordered_map<DART::Edge, std::vector<double>> EdgeProbs = ReadEdges(Opt.GetString("edgeProbs"));
 
-    std::unordered_map<std::string, double> NodeProbMap;
-    std::unordered_map<std::string, double> NodeCentrMap;
+    DART::AsyncMap<std::string, double> NodeProbMap;
+    DART::AsyncMap<std::string, double> NodeCentrMap;
     std::unordered_set<std::string> AllNodes;
     for(uint i = 0; i < Opt.GetInt("bayes"); i++){
         Log1("bayes sample " + std::to_string(i));
         DART::NodeSet SeenThisSample;
         DART::Network SampledNet;
+        upcxx::future<> RootFuture;
         for(const auto& [EdgeK, ProbVec] : EdgeProbs){
             std::string NodeA = EdgeK.NodeA;
             std::string NodeB = EdgeK.NodeB;
@@ -62,56 +62,72 @@ int main(int argc, char** argv){
                 SampledNet.AddEdge(NodeA, NodeB);
                 if(SeenThisSample.find(NodeA) == SeenThisSample.end()){
                     SeenThisSample.insert(NodeA);
-                    NodeProbMap[NodeA] += 1.0 / static_cast<double>(Opt.GetInt("bayes"));
+                    double IncValue = 1.0 / static_cast<double>(Opt.GetInt("bayes"));
+                    auto Fut = NodeProbMap.Inc(NodeA, IncValue);
+                    RootFuture = upcxx::when_all(RootFuture, Fut);
                 }
                 if(SeenThisSample.find(NodeB) == SeenThisSample.end()){
                     SeenThisSample.insert(NodeB);
-                    NodeProbMap[NodeB] += 1.0 / static_cast<double>(Opt.GetInt("bayes"));
+                    double IncValue = 1.0 / static_cast<double>(Opt.GetInt("bayes"));
+                    auto Fut = NodeProbMap.Inc(NodeB, IncValue);
+                    RootFuture = upcxx::when_all(RootFuture, Fut);
                 }
             }
         }
+        RootFuture.wait();
         
         std::vector<std::string> NodeVector = SampledNet.GetNodeVector();
         std::vector<DART::Edge> EdgeVector = SampledNet.GetEdgeVector();
         Log1("this sample has " + std::to_string(NodeVector.size()) + " nodes");
         Log1("this sample has " + std::to_string(EdgeVector.size()) + " edges");
-        for(uint ni = 0; ni < NodeVector.size(); ni++){
+
+        DART::LinearDomain Domain(NodeVector.size());
+        RootFuture = upcxx::make_future();
+        for(uint ni = Domain.LocalOffset; ni < Domain.LocalOffset + Domain.LocalSize; ni++){
             DART::DAG SampleDAG = DART::BFS(SampledNet, NodeVector[ni]);
             for(uint nj = ni + 1; nj < NodeVector.size(); nj++){
                 std::unordered_map<std::string, double> CentrTerm = DART::ComputeCentrTerm(SampleDAG,
                         NodeVector[ni], NodeVector[nj]);
                 for(const auto& [Node, Centr] : CentrTerm){
-                    NodeCentrMap[Node] += Centr / static_cast<double>(Opt.GetInt("bayes"));
+                    double IncValue = Centr / static_cast<double>(Opt.GetInt("bayes"));
+                    RootFuture = upcxx::when_all(RootFuture, NodeCentrMap.Inc(Node, IncValue));
                 }
             }
         }
+        RootFuture.wait();
     }
+    upcxx::barrier();
     Log1("read " + std::to_string(EdgeProbs.size()) + " edges");
     Log1("read " + std::to_string(AllNodes.size()) + " nodes");
 
-    std::vector<DART::CSVRecord> OutputRecords;
-    std::vector<std::string> NodeVector;
-    NodeVector.reserve(AllNodes.size());
-    for(const auto& Node : AllNodes){ 
-        NodeVector.push_back(Node);
+    std::unordered_map<std::string, double> RootProb = NodeProbMap.Collapse();
+    std::unordered_map<std::string, double> RootCentr = NodeCentrMap.Collapse();
+
+    if(upcxx::rank_me() == 0){
+        std::vector<DART::CSVRecord> OutputRecords;
+        std::vector<std::string> NodeVector;
+        NodeVector.reserve(AllNodes.size());
+        for(const auto& Node : AllNodes){ 
+            NodeVector.push_back(Node);
+        }
+        OutputRecords.emplace_back(std::vector<std::string>{"node", "prob", "centr"});
+        for(const auto& Node : NodeVector){
+            double NodeProb = 0.0;
+            double NodeCentr = 0.0;
+            if(RootProb.find(Node) != RootProb.end()) NodeProb = RootProb.at(Node);
+            if(RootCentr.find(Node) != RootCentr.end()) NodeCentr = RootCentr.at(Node);
+
+            std::ostringstream oss;
+            std::ostringstream oss1;
+            oss << std::fixed << std::setprecision(10) << NodeProb;
+            oss1 << std::fixed << std::setprecision(10) << NodeCentr;
+            std::string NodeProbStr = oss.str();
+            std::string NodeCentrStr = oss1.str();
+            OutputRecords.push_back(std::vector<std::string>{Node, NodeProbStr, NodeCentrStr});
+        }
+
+        DART::WriteCSV(OutputRecords, Opt.GetString("outputFile"));
     }
-    OutputRecords.emplace_back(std::vector<std::string>{"node", "prob", "centr"});
-    for(const auto& Node : NodeVector){
-        double NodeProb = 0.0;
-        double NodeCentr = 0.0;
-        if(NodeProbMap.find(Node) != NodeProbMap.end()) NodeProb = NodeProbMap.at(Node);
-        if(NodeCentrMap.find(Node) != NodeCentrMap.end()) NodeCentr = NodeCentrMap.at(Node);
-
-        std::ostringstream oss;
-        std::ostringstream oss1;
-        oss << std::fixed << std::setprecision(10) << NodeProb;
-        oss1 << std::fixed << std::setprecision(10) << NodeCentr;
-        std::string NodeProbStr = oss.str();
-        std::string NodeCentrStr = oss1.str();
-        OutputRecords.push_back(std::vector<std::string>{Node, NodeProbStr, NodeCentrStr});
-    }
-
-    DART::WriteCSV(OutputRecords, Opt.GetString("outputFile"));
-
+    upcxx::barrier();
     upcxx::finalize();
 }
