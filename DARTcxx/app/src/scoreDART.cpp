@@ -44,6 +44,9 @@ int main(int argc, char** argv){
 
     DART::AsyncMap<std::string, double> NodeProbMap;
     DART::AsyncMap<std::string, double> NodeCentrMap;
+    NodeProbMap.Activate();
+    NodeCentrMap.Activate();
+    upcxx::barrier();
     std::unordered_set<std::string> AllNodes;
     for(uint i = 0; i < Opt.GetInt("bayes"); i++){
         Log1("bayes sample " + std::to_string(i));
