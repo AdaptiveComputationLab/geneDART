@@ -71,7 +71,7 @@ int main(int argc, char** argv){
                 }
                 if(SeenThisSample.find(NodeB) == SeenThisSample.end()){
                     SeenThisSample.insert(NodeB);
-                    double IncValue = 1.0 / static_cast<double>(Opt.GetInt("bayes"));
+                    double IncValue = 1.0 / (static_cast<double>(Opt.GetInt("bayes") * upcxx::rank_n()));
                     auto Fut = NodeProbMap.Inc(NodeB, IncValue);
                     RootFuture = upcxx::when_all(RootFuture, Fut);
                 }
