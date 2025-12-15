@@ -65,7 +65,7 @@ int main(int argc, char** argv){
                 SampledNet.AddEdge(NodeA, NodeB);
                 if(SeenThisSample.find(NodeA) == SeenThisSample.end()){
                     SeenThisSample.insert(NodeA);
-                    double IncValue = 1.0 / static_cast<double>(Opt.GetInt("bayes"));
+                    double IncValue = 1.0 / (static_cast<double>(Opt.GetInt("bayes") * upcxx::rank_n()));
                     auto Fut = NodeProbMap.Inc(NodeA, IncValue);
                     RootFuture = upcxx::when_all(RootFuture, Fut);
                 }
