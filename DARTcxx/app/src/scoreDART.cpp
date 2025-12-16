@@ -75,6 +75,7 @@ int main(int argc, char** argv){
                     double IncValue = 1.0 / (static_cast<double>(Opt.GetInt("bayes") * upcxx::rank_n()));
                     auto Fut = NodeProbMap.Inc(NodeB, IncValue);
                     RootFuture = upcxx::when_all(RootFuture, Fut);
+                    upcxx::progress();
                 }
             }
         }
@@ -93,6 +94,7 @@ int main(int argc, char** argv){
                 for(const auto& [Node, Centr] : CentrTerm){
                     double IncValue = Centr / static_cast<double>(Opt.GetInt("bayes"));
                     RootFuture = upcxx::when_all(RootFuture, NodeCentrMap.Inc(Node, IncValue));
+                    upcxx::progress();
                 }
             }
         }
