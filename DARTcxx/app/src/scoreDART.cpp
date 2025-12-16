@@ -55,6 +55,7 @@ int main(int argc, char** argv){
         DART::NodeSet SeenThisSample;
         DART::Network SampledNet;
         for(const auto& [EdgeK, ProbVec] : EdgeProbs){
+            upcxx::progress();
             std::string NodeA = EdgeK.NodeA;
             std::string NodeB = EdgeK.NodeB;
             AllNodes.insert(NodeA);
@@ -75,7 +76,6 @@ int main(int argc, char** argv){
                     double IncValue = 1.0 / (static_cast<double>(Opt.GetInt("bayes") * upcxx::rank_n()));
                     auto Fut = NodeProbMap.Inc(NodeB, IncValue);
                     RootFuture = upcxx::when_all(RootFuture, Fut);
-                    upcxx::progress();
                 }
             }
         }
@@ -89,12 +89,12 @@ int main(int argc, char** argv){
         for(uint ni = Domain.LocalOffset; ni < Domain.LocalOffset + Domain.LocalSize; ni++){
             DART::DAG SampleDAG = DART::BFS(SampledNet, NodeVector[ni]);
             for(uint nj = ni + 1; nj < NodeVector.size(); nj++){
+                upcxx::progress();
                 std::unordered_map<std::string, double> CentrTerm = DART::ComputeCentrTerm(SampleDAG,
                         NodeVector[ni], NodeVector[nj]);
                 for(const auto& [Node, Centr] : CentrTerm){
                     double IncValue = Centr / static_cast<double>(Opt.GetInt("bayes"));
                     RootFuture = upcxx::when_all(RootFuture, NodeCentrMap.Inc(Node, IncValue));
-                    upcxx::progress();
                 }
             }
         }
