@@ -49,9 +49,9 @@ int main(int argc, char** argv){
     NodeCentrMap.Activate();
     upcxx::barrier();
     std::unordered_set<std::string> AllNodes;
-    upcxx::future<> RootFuture = upcxx::make_future();
     for(uint i = 0; i < Opt.GetInt("bayes"); i++){
         Log1("bayes sample " + std::to_string(i));
+        upcxx::future<> RootFuture = upcxx::make_future();
         DART::NodeSet SeenThisSample;
         DART::Network SampledNet;
         for(const auto& [EdgeK, ProbVec] : EdgeProbs){
@@ -90,8 +90,9 @@ int main(int argc, char** argv){
             RootFuture = upcxx::when_all(RootFuture, DART::BFSCentrality(SampledNet, NodeVector[ni], NodeCentrMap));
             upcxx::progress();
         }
+        RootFuture.wait();
+        upcxx::barrier();
     }
-    RootFuture.wait();
     upcxx::barrier();
     Log1("read " + std::to_string(EdgeProbs.size()) + " edges");
     Log1("read " + std::to_string(AllNodes.size()) + " nodes");
