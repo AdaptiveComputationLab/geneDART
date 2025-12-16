@@ -48,11 +48,11 @@ int main(int argc, char** argv){
     NodeCentrMap.Activate();
     upcxx::barrier();
     std::unordered_set<std::string> AllNodes;
+    upcxx::future<> RootFuture = upcxx::make_future();
     for(uint i = 0; i < Opt.GetInt("bayes"); i++){
         Log1("bayes sample " + std::to_string(i));
         DART::NodeSet SeenThisSample;
         DART::Network SampledNet;
-        upcxx::future<> RootFuture = upcxx::make_future();
         for(const auto& [EdgeK, ProbVec] : EdgeProbs){
             std::string NodeA = EdgeK.NodeA;
             std::string NodeB = EdgeK.NodeB;
@@ -77,7 +77,6 @@ int main(int argc, char** argv){
                 }
             }
         }
-        RootFuture.wait();
         
         std::vector<std::string> NodeVector = SampledNet.GetNodeVector();
         std::vector<DART::Edge> EdgeVector = SampledNet.GetEdgeVector();
@@ -85,7 +84,6 @@ int main(int argc, char** argv){
         Log1("this sample has " + std::to_string(EdgeVector.size()) + " edges");
 
         DART::LinearDomain Domain(NodeVector.size());
-        auto CentrFuture = upcxx::make_future();
         for(uint ni = Domain.LocalOffset; ni < Domain.LocalOffset + Domain.LocalSize; ni++){
             DART::DAG SampleDAG = DART::BFS(SampledNet, NodeVector[ni]);
             for(uint nj = ni + 1; nj < NodeVector.size(); nj++){
@@ -93,12 +91,12 @@ int main(int argc, char** argv){
                         NodeVector[ni], NodeVector[nj]);
                 for(const auto& [Node, Centr] : CentrTerm){
                     double IncValue = Centr / static_cast<double>(Opt.GetInt("bayes"));
-                    CentrFuture = upcxx::when_all(RootFuture, NodeCentrMap.Inc(Node, IncValue));
+                    RootFuture = upcxx::when_all(RootFuture, NodeCentrMap.Inc(Node, IncValue));
                 }
             }
         }
-        CentrFuture.wait();
     }
+    RootFuture.wait();
     upcxx::barrier();
     Log1("read " + std::to_string(EdgeProbs.size()) + " edges");
     Log1("read " + std::to_string(AllNodes.size()) + " nodes");
