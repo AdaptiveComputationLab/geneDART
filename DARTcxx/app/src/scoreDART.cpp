@@ -41,6 +41,7 @@ int main(int argc, char** argv){
     RNGSync Rgen(Seed);
 
     std::unordered_map<DART::Edge, std::vector<double>> EdgeProbs = ReadEdges(Opt.GetString("edgeProbs"));
+    Log1("read " + std::to_string(EdgeProbs.size()) + " edges");
 
     DART::AsyncMap<std::string, double> NodeProbMap;
     DART::AsyncMap<std::string, double> NodeCentrMap;
