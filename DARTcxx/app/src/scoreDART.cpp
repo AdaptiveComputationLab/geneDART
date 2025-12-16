@@ -87,16 +87,8 @@ int main(int argc, char** argv){
 
         DART::LinearDomain Domain(NodeVector.size());
         for(uint ni = Domain.LocalOffset; ni < Domain.LocalOffset + Domain.LocalSize; ni++){
-            DART::DAG SampleDAG = DART::BFS(SampledNet, NodeVector[ni]);
-            for(uint nj = ni + 1; nj < NodeVector.size(); nj++){
-                upcxx::progress();
-                std::unordered_map<std::string, double> CentrTerm = DART::ComputeCentrTerm(SampleDAG,
-                        NodeVector[ni], NodeVector[nj]);
-                for(const auto& [Node, Centr] : CentrTerm){
-                    double IncValue = Centr / static_cast<double>(Opt.GetInt("bayes"));
-                    RootFuture = upcxx::when_all(RootFuture, NodeCentrMap.Inc(Node, IncValue));
-                }
-            }
+            RootFuture = upcxx::when_all(RootFuture, DART::BFSCentrality(SampledNet, NodeVector[ni], NodeCentrMap));
+            upcxx::progress();
         }
     }
     RootFuture.wait();

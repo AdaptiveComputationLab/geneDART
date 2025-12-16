@@ -86,6 +86,13 @@ namespace DART {
             DART::AsyncMap<DART::Edge, DART::ObsRecord>& EdgeObs,
             RNG& Rand,
             size_t MaxExpand);
+    
+    /**
+     *@brief compute betweenness centrality using BFS
+     */
+    upcxx::future<> BFSCentrality(const Network& Net,
+            const std::string& Source,
+            DART::AsyncMap<std::string, double>& CentrMap);
 }
 
 //std specialization hash functions

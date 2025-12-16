@@ -237,4 +237,47 @@ namespace DART {
                 DeltaMap, EdgeObs, Rand, MaxExpand);
     }
 
+    upcxx::future<> BFSCentrality(const Network& Net,
+            const std::string& Source,
+            DART::AsyncMap<std::string, double>& CentrMap){
+        if(!Net.HasNode(Source)){
+            throw std::invalid_argument("tried to run BFS on non-existent node");
+        }
+
+        upcxx::future<> RootFuture = upcxx::make_future();
+        std::queue<std::string> Frontier;
+        std::unordered_set<std::string> Visited;
+        std::unordered_map<std::string, int> Dist;
+        std::unordered_map<std::string, double> PathsTo;
+
+        Visited.insert(Source);
+        PathsTo[Source] = 1.0;
+        Frontier.push(Source);
+        int NodeCount = Net.GetNodeVector().size();
+        for(const auto& NodeName : Net.GetNodeVector()){
+            Dist[NodeName] = NodeCount;
+        }
+        Dist[Source] = 0;
+
+        while(!Frontier.empty()){
+            std::string Current = Frontier.front();
+            RootFuture = upcxx::when_all(RootFuture, CentrMap.Inc(Current, PathsTo.at(Current)));
+            Frontier.pop();
+            std::unordered_set<std::string> Neighbors = Net.GetNeighbors(Current);
+            for(const auto& Nbr : Neighbors){
+                bool Seen = (Visited.find(Nbr) != Visited.end());
+                if(Seen && Dist.at(Nbr) == Dist.at(Current) + 1){
+                    PathsTo[Nbr] += PathsTo[Current];
+                }
+                if(!Seen){
+                    PathsTo[Nbr] = PathsTo.at(Current);
+                    Dist[Nbr] = Dist[Current] + 1;
+                    Visited.insert(Nbr);
+                    Frontier.push(Nbr);
+                }
+            }
+        }
+        return RootFuture;
+    }
+
 }
