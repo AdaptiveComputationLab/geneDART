@@ -23,14 +23,14 @@ namespace DART {
 
     /**
      *@brief compute the deltas of all node pairs given their expression vectors
-     *@param Deltas a ref to AsyncMap<Edge, double> a map of edges -> delta as an AsyncMap<Edge, double>
+     *@param Deltas a ref to AsyncMap<Edge, float> a map of edges -> delta as an AsyncMap<Edge, float>
      *@param ExprA a map of nodename -> expr vector
      *@param ExprB a map of nodename -> expr vector
      *@param LocalSources a vector passed by ref of node names
      *@param Verbose set to true to print progress from rank 0
-     *@return std::unordered_map<Edge, double> map of local deltas
+     *@return std::unordered_map<Edge, float> map of local deltas
      */
-    std::unordered_map<Edge, double> ComputeDeltas(const ExprMap& ExprA,
+    std::unordered_map<Edge, float> ComputeDeltas(const ExprMap& ExprA,
                                           const ExprMap& ExprB,
                                           const std::vector<std::string>& NodeVector,
                                           std::vector<std::string>& LocalSources,
@@ -82,8 +82,8 @@ namespace DART {
     upcxx::future<> TravFromRoot(const DAG& G,
             const std::string& Root,
             const std::string& Source,
-            const double& Tau,
-            const std::unordered_map<DART::Edge, double>& DeltaMap,
+            const float& Tau,
+            const std::unordered_map<DART::Edge, float>& DeltaMap,
             DART::AsyncMap<DART::Edge, DART::ObsRecord>& EdgeObs,
             RNG& Rand,
             size_t MaxExpand);

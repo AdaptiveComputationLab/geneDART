@@ -79,11 +79,11 @@ class GDApp {
         DART::ExpressionData m_Expr;
         DART::PhenoLabels m_PLabels;
         DART::Network m_Net;
-        std::unordered_map<DART::Edge, double> m_Deltas;
+        std::unordered_map<DART::Edge, float> m_Deltas;
         std::vector<std::string> m_LocalSources;
         DART::AsyncMap<DART::Edge, DART::ObsRecord> m_EdgeObs;
         std::unordered_map<DART::ObsRecord, int> m_RecordCounts;
-        double m_Tau;
+        float m_Tau;
         RNG m_RNG;
         std::vector<DART::SampleData> m_Samples;
 };

@@ -11,13 +11,13 @@ namespace DART {
         return *this;
     }
 
-    std::unordered_map<Edge, double> ComputeDeltas(const ExprMap& ExprA,
+    std::unordered_map<Edge, float> ComputeDeltas(const ExprMap& ExprA,
                                                    const ExprMap& ExprB,
                                                    const std::vector<std::string>& NodeVector,
                                                    std::vector<std::string>& LocalSources,
                                                    const bool& Verbose){
 
-        std::unordered_map<Edge, double> ResultDeltas;
+        std::unordered_map<Edge, float> ResultDeltas;
 
         size_t NumNodes = ExprA.size();
 
@@ -44,15 +44,15 @@ namespace DART {
             for(size_t j = 0; j < Domain.TotalSize; j++){
                 if(i == j) continue;
                 Edge EdgeK(NodeVector[i], NodeVector[j]);
-                double MeanAI = VectorMean(ExprA.at(NodeVector[i]));
-                double MeanAJ = VectorMean(ExprA.at(NodeVector[j]));
-                double MeanBI = VectorMean(ExprB.at(NodeVector[i]));
-                double MeanBJ = VectorMean(ExprB.at(NodeVector[j]));
+                float MeanAI = static_cast<float>(VectorMean(ExprA.at(NodeVector[i])));
+                float MeanAJ = static_cast<float>(VectorMean(ExprA.at(NodeVector[j])));
+                float MeanBI = static_cast<float>(VectorMean(ExprB.at(NodeVector[i])));
+                float MeanBJ = static_cast<float>(VectorMean(ExprB.at(NodeVector[j])));
 
-                double ChangeA = MeanAI - MeanAJ;
-                double ChangeB = MeanBI - MeanBJ;
-                double Delta = std::abs(ChangeA - ChangeB);
-                
+                float ChangeA = MeanAI - MeanAJ;
+                float ChangeB = MeanBI - MeanBJ;
+                float Delta = std::abs(ChangeA - ChangeB);
+
                 ResultDeltas.insert({EdgeK, Delta});
             }
         }
@@ -188,15 +188,15 @@ namespace DART {
     upcxx::future<> RootExapnd(const DAG& G,
             const std::string& Current,
             const std::string& Source,
-            const double& Tau,
+            const float& Tau,
             DART::ObsRecord Update,
-            const std::unordered_map<Edge, double>& DeltaMap,
+            const std::unordered_map<Edge, float>& DeltaMap,
             DART::AsyncMap<DART::Edge, DART::ObsRecord>& EdgeObs,
             RNG& Rand,
             size_t MaxExpand){
         upcxx::future<> Fut = upcxx::make_future();
         if(Current == Source) return Fut;
-        double Delta = 0.0;
+        float Delta = 0.0f;
         if(DeltaMap.find(DART::Edge{Current, Source}) != DeltaMap.end()){
             Delta = DeltaMap.at(DART::Edge{Current, Source});
         }
@@ -223,8 +223,8 @@ namespace DART {
     upcxx::future<> TravFromRoot(const DAG& G,
             const std::string& Root,
             const std::string& Source,
-            const double& Tau,
-            const std::unordered_map<Edge, double>& DeltaMap,
+            const float& Tau,
+            const std::unordered_map<Edge, float>& DeltaMap,
             DART::AsyncMap<DART::Edge, DART::ObsRecord>& EdgeObs,
             RNG& Rand,
             size_t MaxExpand){

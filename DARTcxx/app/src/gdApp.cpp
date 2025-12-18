@@ -128,7 +128,7 @@ void GDApp::ObserveEdges(){
             DART::Edge EndNodes(Source, Target);
             if(m_Deltas.find(EndNodes) == m_Deltas.end()) continue;
 
-            double Delta = m_Deltas.at(EndNodes);
+            float Delta = m_Deltas.at(EndNodes);
             DART::ObsRecord Update{0, 0};
             if(Delta > m_Tau){
                 Update.ChangeCount = 1;
@@ -209,7 +209,7 @@ void GDApp::EstimateTau(){
     }
 
     double PctThreshold = m_Opt.GetDouble("threshold");
-    std::vector<double> Samples;
+    std::vector<float> Samples;
     DART::AsyncTaskQueue Tasks(0, SampleSize);
     size_t LastProgress = 0;
     while(true){
@@ -224,7 +224,7 @@ void GDApp::EstimateTau(){
             }
         }
         DART::Edge SampledEndNodes = DeltaKeyVec[m_RNG.RandInt(0, NumLocalKeys - 1)];
-        double SampDelta = m_Deltas.at(SampledEndNodes);
+        float SampDelta = m_Deltas.at(SampledEndNodes);
         Samples.push_back(SampDelta);
     }
     std::sort(Samples.begin(), Samples.end());
@@ -233,11 +233,11 @@ void GDApp::EstimateTau(){
         TargetIDX -= 1;
     }
 
-    double MyTau = Samples[TargetIDX];
+    float MyTau = Samples[TargetIDX];
     Tasks.Deactivate();
     upcxx::barrier();
 
-    m_Tau = upcxx::reduce_all(MyTau, upcxx::op_fast_add).wait()/static_cast<double>(upcxx::rank_n());
+    m_Tau = upcxx::reduce_all(MyTau, upcxx::op_fast_add).wait()/static_cast<float>(upcxx::rank_n());
     Log1("tau = " + std::to_string(m_Tau));
     upcxx::barrier();
 }

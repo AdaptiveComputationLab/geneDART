@@ -7,7 +7,7 @@
 bool TestComputeDeltas(){
     const size_t NUMNODES = 5;
     const std::array<std::string, NUMNODES> NODENAMES = {"A", "B", "C", "D", "E"};
-    const double Eps = 1e-12;
+    const float Eps = 1e-6f;
 
     DART::ExprMap ExprA;
     DART::ExprMap ExprB;
@@ -22,7 +22,7 @@ bool TestComputeDeltas(){
     upcxx::barrier();
 
     std::vector<std::string> LocalSources;
-    std::unordered_map<DART::Edge, double> Deltas = DART::ComputeDeltas(
+    std::unordered_map<DART::Edge, float> Deltas = DART::ComputeDeltas(
             ExprA,
             ExprB,
             NodeVector,
@@ -33,7 +33,7 @@ bool TestComputeDeltas(){
     // Each rank only has a subset of edges, so check if edge exists locally
     auto ABIter = Deltas.find(DART::Edge("A", "B"));
     if(ABIter != Deltas.end()){
-        double AB = ABIter->second;
+        float AB = ABIter->second;
         if(AB > Eps){
             LogMsg("Rank " + std::to_string(upcxx::rank_me()) +
                     " expected Deltas[{\"A\", \"B\"}] to be 0.0(eps) but got " +
@@ -44,8 +44,8 @@ bool TestComputeDeltas(){
 
     auto ACIter = Deltas.find(DART::Edge("A", "C"));
     if(ACIter != Deltas.end()){
-        double AC = ACIter->second;
-        if(std::abs(1.0 - AC) > Eps){
+        float AC = ACIter->second;
+        if(std::abs(1.0f - AC) > Eps){
             LogMsg("Rank " + std::to_string(upcxx::rank_me()) +
                     " expected Deltas[{\"A\", \"C\"}] to be 2.0(eps) but got " +
                     std::to_string(AC));
