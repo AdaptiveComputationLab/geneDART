@@ -75,11 +75,6 @@ namespace DART {
         private:
             DistObjMap<K,V> m_DistMap;
             std::function<int(const K&)> m_KeyToRankFunc;
-
-            int KeyToRank(const K& Key){
-                return m_KeyToRankFunc(Key);
-            }
-
             static int DefaultKeyToRank(const K& Key){
                 return std::hash<K>{}(Key) % upcxx::rank_n();
             }
@@ -93,6 +88,9 @@ namespace DART {
                 m_DistMap(),
                 m_KeyToRankFunc(KeyToRankFunc){}
 
+            int KeyToRank(const K& Key){
+                return m_KeyToRankFunc(Key);
+            }
             bool IsActive(){
                 return m_DistMap.is_active();
             }
@@ -152,6 +150,21 @@ namespace DART {
                 };
                 auto Future = upcxx::rpc(TargetRank, Work, m_DistMap, Key, IncValue);
                 return Future;
+            }
+
+            upcxx::future<> MultiInc(const int& TargetRank,
+                    const std::unordered_map<K,V>& Data){
+                auto Work = [](DistObjMap<K,V>& r_Map,
+                        const std::unordered_map<K,V>& r_Data){
+                    for(const auto& [Key, Val] : r_Data){
+                        if(r_Map->find(Key) == r_Map->end()){
+                            r_Map->insert({Key, Val});
+                        } else {
+                            (*r_Map)[Key] += Val;
+                        }
+                    }
+                };
+                return upcxx::rpc(TargetRank, Work, m_DistMap, Data);
             }
 
             std::unordered_map<K, V> Collapse(){
@@ -245,6 +258,54 @@ namespace DART {
                 upcxx::delete_(*m_Next);
             }
 
+    };
+
+    template<typename K, typename V>
+    class BufferedIncrementer{
+        public:
+            BufferedIncrementer(AsyncMap<K,V>& MapRef, const size_t& MaxSize) :
+            m_MapRef(MapRef), m_MaxSize(MaxSize) {
+                m_RootFuture = upcxx::make_future();
+            }
+            void Flush1(const int& TargetRank){
+                if(m_BufferedIncs.find(TargetRank) == m_BufferedIncs.end()){
+                    return;
+                }
+                if(m_BufferedIncs.at(TargetRank).size() == 0){
+                    return;
+                }
+                m_RootFuture = upcxx::when_all(m_RootFuture,
+                        m_MapRef.MultiInc(TargetRank, m_BufferedIncs.at(TargetRank)));
+                m_BufferedIncs.at(TargetRank).clear();
+            }
+            void FlushAll(){
+                for(const auto& [TargetRank, RankMap] : m_BufferedIncs){
+                    Flush1(TargetRank);
+                }
+            }
+            void Inc(const K& Key, const V& IncVal){
+                int TargetRank = m_MapRef.KeyToRank(Key);
+                if(m_BufferedIncs.find(TargetRank) == m_BufferedIncs.end()){
+                    m_BufferedIncs.insert({TargetRank, std::unordered_map<K,V>{}});
+                }
+                auto& RankMap = m_BufferedIncs.at(TargetRank);
+                if(RankMap.find(Key) == RankMap.end()){
+                    RankMap.insert({Key, IncVal});
+                } else {
+                    RankMap[Key] += IncVal;
+                }
+                if(RankMap.size() > m_MaxSize){
+                    Flush1(TargetRank);
+                }
+            }
+            void Wait(){
+                m_RootFuture.wait();
+            }
+        private:
+            AsyncMap<K,V>& m_MapRef;
+            size_t m_MaxSize;
+            std::unordered_map<int, std::unordered_map<K, V>> m_BufferedIncs;
+            upcxx::future<> m_RootFuture;
     };
 
     struct LinearDomain {

@@ -1,4 +1,4 @@
-add_executable(testParallel testParallel.cpp)
+add_executable(testParallel testParallel.cpp ../../core/src/parallel.cpp)
 target_link_libraries(testParallel ${UPCXX_LIBRARIES})
 
 add_executable(testNetworks testNetworks.cpp ../../core/src/networks.cpp)

@@ -180,6 +180,48 @@ bool TestAsyncTaskQueue(){
     return true;
 }
 
+auto TestBufferedIncrementer() -> bool {
+
+    DART::AsyncMap<int, int> Map;
+    Map.Activate();
+
+    DART::BufferedIncrementer<int, int> BuffInc(Map, 10);
+
+    upcxx::barrier();
+    
+    std::unordered_map<int, int> GroundTruth;
+    for(auto i = 0; i < 1000; i++){
+        auto Key = static_cast<int>(i);
+        GroundTruth[Key] = 24*Key;
+    }
+
+    size_t DomainSize = 1000;
+    DART::LinearDomain Split(DomainSize);
+    auto Start = Split.LocalOffset;
+    auto End = Split.LocalOffset + Split.LocalSize;
+    for(auto i = Start; i < End; i++){
+        auto Key = static_cast<int>(i);
+        BuffInc.Inc(Key, 24*Key);
+    }
+    BuffInc.FlushAll();
+    BuffInc.Wait();
+    upcxx::barrier();
+
+    auto ResultMap = Map.Collapse();
+    bool Result = true;
+    if(upcxx::rank_me() == 0){
+        for(const auto& [Key, Val] : ResultMap){
+            if(Val != GroundTruth[Key]){
+                Result = false;
+                break;
+            }
+        }
+    }
+    Result = upcxx::broadcast(Result, 0).wait();
+    upcxx::barrier();
+    return Result;
+}
+
 int main(int argc, char** argv){
     upcxx::init();
     bool Result;
@@ -205,6 +247,15 @@ int main(int argc, char** argv){
     for(upcxx::intrank_t RankIdx = 0; RankIdx < upcxx::rank_n(); RankIdx++){
         if(RankIdx == upcxx::rank_me()){
             ReportResult(Result, "TestAsyncTaskQueue()_" + std::to_string(RankIdx));
+        }
+        upcxx::barrier();
+    }
+    
+    upcxx::barrier();
+    Result = TestBufferedIncrementer();
+    for(upcxx::intrank_t RankIdx = 0; RankIdx < upcxx::rank_n(); RankIdx++){
+        if(RankIdx == upcxx::rank_me()){
+            ReportResult(Result, "TestBufferedIncrementer()_" + std::to_string(RankIdx));
         }
         upcxx::barrier();
     }
