@@ -47,6 +47,7 @@ Options HandleArgs(const int &argc, char **argv){
     Opt.AddInt("chains", "c", "4", "chains to run with the sampler");
     Opt.AddInt("seed", "sd", "0", "rng seed. 0 generates one automatically");
     Opt.AddInt("MaxSample", "m", "1000", "maximum sample size for traversal tiebreak");
+    Opt.AddInt("BuffSize", "bs", "1000", "maximum size for buffered rpcs in async maps");
     Opt.AddString("DAGdir", "d", "", "if set, use precomputed and cached DAGs at this directory");
     Opt.ParseArgs(argc, argv);
     return Opt;
@@ -92,7 +93,10 @@ void GDApp::ObserveEdges(){
     size_t NextTask = 0;
     size_t LastProgress = 0;
     upcxx::barrier();
-    upcxx::future<> RootFuture = upcxx::make_future();
+
+    auto BuffSize = static_cast<size_t>(m_Opt.GetInt("BuffSize"));
+    typedef DART::BufferedIncrementer<DART::Edge, DART::ObsRecord> EdgeBuffInc;
+    EdgeBuffInc BuffInc(m_EdgeObs, BuffSize);
 
     for(const auto& Source : m_LocalSources){
         upcxx::progress();
@@ -131,16 +135,13 @@ void GDApp::ObserveEdges(){
             } else {
                 Update.SameCount = 1;
             }
-            auto Fut = DART::CountObservations(PrevDAG,
-                    Target,
-                    Update,
-                    m_EdgeObs);
-
-            RootFuture = upcxx::when_all(Fut);
+            DART::CountObservations(PrevDAG, Target, Update,
+                    m_EdgeObs, BuffInc);
             upcxx::progress();
         }
     }
-    RootFuture.wait();
+    BuffInc.FlushAll();
+    BuffInc.Wait();
     upcxx::barrier();
 
     Log1("collecting dist record counts");

@@ -119,9 +119,13 @@ bool TestCountObservations(){
     DART::AsyncMap<DART::Edge, DART::ObsRecord> EdgeObs;
     EdgeObs.Activate();
 
+    DART::BufferedIncrementer<DART::Edge, DART::ObsRecord> BuffInc(EdgeObs, 1);
+
     if(upcxx::rank_me() == 0){
-        DART::CountObservations(PrevDAG,"D", RecordInc, EdgeObs).wait();
+        DART::CountObservations(PrevDAG,"D", RecordInc, EdgeObs, BuffInc);
     }
+    BuffInc.FlushAll();
+    BuffInc.Wait();
     upcxx::barrier();
 
     //Stacking barriers here just so that if the test is run with a small

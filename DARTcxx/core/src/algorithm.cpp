@@ -100,40 +100,36 @@ namespace DART {
         return Prev;
     }
 
-    upcxx::future<> ExpandAndInc(const std::string& CurrentNode,
+    void ExpandAndInc(const std::string& CurrentNode,
             const DAG& Prev,
             const ObsRecord& RecordUpdate,
             AsyncMap<Edge, ObsRecord>& EdgeObs,
+            BufferedIncrementer<Edge, ObsRecord>& BuffInc,
             NodeSet& Expanded){
-        upcxx::future<> RootFuture = upcxx::make_future();
-
         Expanded.insert(CurrentNode);
         NodeSet PrevNodes = Prev.at(CurrentNode);
         
         for(const auto& Nbr : PrevNodes){
             Edge EdgeK(CurrentNode, Nbr);
-            auto IncFuture = EdgeObs.Inc(EdgeK, RecordUpdate);
-            RootFuture = upcxx::when_all(RootFuture, IncFuture);
-        
+            BuffInc.Inc(EdgeK, RecordUpdate);
             if(Expanded.find(Nbr) == Expanded.end()){
-                auto SubFuture = ExpandAndInc(Nbr, Prev, RecordUpdate, EdgeObs, Expanded);
-                RootFuture = upcxx::when_all(RootFuture, SubFuture);
+                ExpandAndInc(Nbr, Prev, RecordUpdate,
+                        EdgeObs, BuffInc, Expanded);
             }
         }
-        return RootFuture;
     }
 
-    upcxx::future<> CountObservations(const DAG& Prev,
+    void CountObservations(const DAG& Prev,
             const std::string& Target,
             const ObsRecord& RecordUpdate,
-            AsyncMap<Edge, ObsRecord>& EdgeObs){
+            AsyncMap<Edge, ObsRecord>& EdgeObs,
+            BufferedIncrementer<Edge,ObsRecord>& BuffInc){
 
         if(Prev.find(Target) == Prev.end()){
             throw std::invalid_argument("attempted to traverse with non-existent source");
         }
-
         NodeSet Expanded;
-        return ExpandAndInc(Target, Prev, RecordUpdate, EdgeObs, Expanded);
+        ExpandAndInc(Target, Prev, RecordUpdate, EdgeObs, BuffInc, Expanded);
     }
 
 

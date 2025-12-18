@@ -49,13 +49,14 @@ namespace DART {
      *@param Prev the input DAG
      *@param Target the target node
      *@param RecordUpdate the ObsRecord used for accumulating on edges
-     *@param an AsyncMap of edge -> observation records (passed by ref)
-     *@return a upcxx::future<> for awaiting completion of observation counting
+     *@param EdgeObs the AsyncMap of edge -> observation records (passed by ref)
+     *@param BuffInc the BufferedIncrementer of edge -> observation records (passed by ref)
      */
-    upcxx::future<> CountObservations(const DAG& Prev,
+    void CountObservations(const DAG& Prev,
             const std::string& Target,
             const ObsRecord& RecordUpdate,
-            AsyncMap<Edge, ObsRecord>& EdgeObs);
+            AsyncMap<Edge, ObsRecord>& EdgeObs,
+            BufferedIncrementer<Edge, ObsRecord>& BuffInc);
 
 
     /**
