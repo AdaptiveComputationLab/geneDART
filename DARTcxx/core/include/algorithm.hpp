@@ -91,9 +91,10 @@ namespace DART {
     /**
      *@brief compute betweenness centrality using BFS
      */
-    upcxx::future<> BFSCentrality(const Network& Net,
+    void BFSCentrality(const Network& Net,
             const std::string& Source,
-            DART::AsyncMap<std::string, double>& CentrMap);
+            DART::AsyncMap<std::string, double>& CentrMap,
+            BufferedIncrementer<std::string, double>& BuffInc);
 }
 
 //std specialization hash functions

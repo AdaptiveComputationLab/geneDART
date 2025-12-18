@@ -35,6 +35,7 @@ int main(int argc, char** argv){
     Opt.AddString("outputFile", "o", "", "path to output node score CSV file", true);
     Opt.AddInt("bayes", "b", "", "number of bayes samples", true);
     Opt.AddInt("seed", "s", "0", "seed for RNG", false);
+    Opt.AddInt("BuffSize", "bs", "1000", "buffer size for BufferedIncrementer", false);
     Opt.ParseArgs(argc, argv);
 
     uint64_t Seed = static_cast<uint64_t>(Opt.GetInt("seed"));
@@ -47,11 +48,15 @@ int main(int argc, char** argv){
     DART::AsyncMap<std::string, double> NodeCentrMap;
     NodeProbMap.Activate();
     NodeCentrMap.Activate();
+
+    size_t BuffSize = static_cast<size_t>(Opt.GetInt("BuffSize"));
+    DART::BufferedIncrementer<std::string, double> ProbBuffInc(NodeProbMap, BuffSize);
+    DART::BufferedIncrementer<std::string, double> CentrBuffInc(NodeCentrMap, BuffSize);
+
     upcxx::barrier();
     std::unordered_set<std::string> AllNodes;
     for(uint i = 0; i < Opt.GetInt("bayes"); i++){
         Log1("bayes sample " + std::to_string(i));
-        upcxx::future<> RootFuture = upcxx::make_future();
         DART::NodeSet SeenThisSample;
         DART::Network SampledNet;
         for(const auto& [EdgeK, ProbVec] : EdgeProbs){
@@ -68,18 +73,16 @@ int main(int argc, char** argv){
                 if(SeenThisSample.find(NodeA) == SeenThisSample.end()){
                     SeenThisSample.insert(NodeA);
                     double IncValue = 1.0 / (static_cast<double>(Opt.GetInt("bayes") * upcxx::rank_n()));
-                    auto Fut = NodeProbMap.Inc(NodeA, IncValue);
-                    RootFuture = upcxx::when_all(RootFuture, Fut);
+                    ProbBuffInc.Inc(NodeA, IncValue);
                 }
                 if(SeenThisSample.find(NodeB) == SeenThisSample.end()){
                     SeenThisSample.insert(NodeB);
                     double IncValue = 1.0 / (static_cast<double>(Opt.GetInt("bayes") * upcxx::rank_n()));
-                    auto Fut = NodeProbMap.Inc(NodeB, IncValue);
-                    RootFuture = upcxx::when_all(RootFuture, Fut);
+                    ProbBuffInc.Inc(NodeB, IncValue);
                 }
             }
         }
-        
+
         std::vector<std::string> NodeVector = SampledNet.GetNodeVector();
         std::vector<DART::Edge> EdgeVector = SampledNet.GetEdgeVector();
         Log1("this sample has " + std::to_string(NodeVector.size()) + " nodes");
@@ -87,10 +90,13 @@ int main(int argc, char** argv){
 
         DART::LinearDomain Domain(NodeVector.size());
         for(uint ni = Domain.LocalOffset; ni < Domain.LocalOffset + Domain.LocalSize; ni++){
-            RootFuture = upcxx::when_all(RootFuture, DART::BFSCentrality(SampledNet, NodeVector[ni], NodeCentrMap));
+            DART::BFSCentrality(SampledNet, NodeVector[ni], NodeCentrMap, CentrBuffInc);
             upcxx::progress();
         }
-        RootFuture.wait();
+        ProbBuffInc.FlushAll();
+        CentrBuffInc.FlushAll();
+        ProbBuffInc.Wait();
+        CentrBuffInc.Wait();
         upcxx::barrier();
     }
     upcxx::barrier();

@@ -233,14 +233,14 @@ namespace DART {
                 DeltaMap, EdgeObs, Rand, MaxExpand);
     }
 
-    upcxx::future<> BFSCentrality(const Network& Net,
+    void BFSCentrality(const Network& Net,
             const std::string& Source,
-            DART::AsyncMap<std::string, double>& CentrMap){
+            DART::AsyncMap<std::string, double>& CentrMap,
+            BufferedIncrementer<std::string, double>& BuffInc){
         if(!Net.HasNode(Source)){
             throw std::invalid_argument("tried to run BFS on non-existent node");
         }
 
-        upcxx::future<> RootFuture = upcxx::make_future();
         std::queue<std::string> Frontier;
         std::unordered_set<std::string> Visited;
         std::unordered_map<std::string, int> Dist;
@@ -257,7 +257,7 @@ namespace DART {
 
         while(!Frontier.empty()){
             std::string Current = Frontier.front();
-            RootFuture = upcxx::when_all(RootFuture, CentrMap.Inc(Current, PathsTo.at(Current)));
+            BuffInc.Inc(Current, PathsTo.at(Current));
             Frontier.pop();
             std::unordered_set<std::string> Neighbors = Net.GetNeighbors(Current);
             for(const auto& Nbr : Neighbors){
@@ -273,7 +273,6 @@ namespace DART {
                 }
             }
         }
-        return RootFuture;
     }
 
 }
