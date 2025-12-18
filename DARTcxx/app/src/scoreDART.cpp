@@ -2,6 +2,7 @@
 #include <vector>
 #include <unordered_map>
 #include <sstream>
+#include <algorithm>
 #include "options.hpp"
 #include "data.hpp"
 #include "networks.hpp"
@@ -139,12 +140,46 @@ int main(int argc, char** argv){
         for(const auto& Node : AllNodes){ 
             NodeVector.push_back(Node);
         }
+
+        std::unordered_map<std::string, int> OGRanks;
+        std::unordered_map<std::string, int> NewRanks;
+        auto CompareCentr = [&RootCentr](const std::string& a, const std::string& b) -> bool {
+            double ACentr = 0.0;
+            double BCentr = 0.0;
+            if(RootCentr.find(a) != RootCentr.end()){
+                ACentr = RootCentr.at(a);
+            }
+            if(RootCentr.find(b) != RootCentr.end()){
+                BCentr = RootCentr.at(b);
+            }
+            return ACentr > BCentr;
+        };
+        auto CompareOrig = [&OrigCentr](const std::string& a, const std::string& b) -> bool {
+            double ACentr = 0.0;
+            double BCentr = 0.0;
+            if(OrigCentr.find(a) != OrigCentr.end()){
+                ACentr = OrigCentr.at(a);
+            }
+            if(OrigCentr.find(b) != OrigCentr.end()){
+                BCentr = OrigCentr.at(b);
+            }
+            return ACentr > BCentr;
+        };
+        std::sort(NodeVector.begin(), NodeVector.end(), CompareOrig);
+        for(int i = 0; i < NodeVector.size(); i++){
+            OGRanks[NodeVector[i]] = i;
+        }
+        std::sort(NodeVector.begin(), NodeVector.end(), CompareCentr);
+        for(int i = 0; i < NodeVector.size(); i++){
+            NewRanks[NodeVector[i]] = i;
+        }
+
         OutputRecords.emplace_back(std::vector<std::string>{"node", "prob", "centr"});
         for(const auto& Node : NodeVector){
             double NodeProb = 0.0;
             double NodeCentr = 0.0;
             if(RootProb.find(Node) != RootProb.end()) NodeProb = RootProb.at(Node);
-            if(RootCentr.find(Node) != RootCentr.end()) NodeCentr = OrigCentr.at(Node) - RootCentr.at(Node);
+            if(RootCentr.find(Node) != RootCentr.end()) NodeCentr = static_cast<double>(NewRanks[Node] - OGRanks[Node]);
 
             std::ostringstream oss;
             std::ostringstream oss1;
