@@ -3,12 +3,15 @@
 #include <fstream>
 #include <sstream>
 #include <stdexcept>
+#include <cmath>
 
 bool IsComment(const std::string& Line){
     if(Line.size() == 0) return false;
     if(Line[0] == '#') return true;
     return false;
 }
+
+const double Epsilon = 1e-12;
 
 namespace DART {
 
@@ -94,7 +97,10 @@ namespace DART {
                 if(HeaderMap[j] == "node"){
                     NodeName = ExprRecords[i][j];
                 } else {
-                    double ExprVal = std::stod(ExprRecords[i][j]);
+                    auto ExprVal = std::stod(ExprRecords[i][j]);
+                    if(ExprVal > Epsilon){
+                        ExprVal = std::log2(ExprVal);
+                    }
                     std::string SampleName = HeaderMap.at(j);
                     if(PLabels.LabelsA.find(SampleName) != PLabels.LabelsA.end()){
                         ExprAVec.push_back(ExprVal);
