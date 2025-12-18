@@ -38,18 +38,44 @@ int main(int argc, char** argv){
     Opt.AddInt("BuffSize", "bs", "1000", "buffer size for BufferedIncrementer", false);
     Opt.ParseArgs(argc, argv);
 
+    size_t BuffSize = static_cast<size_t>(Opt.GetInt("BuffSize"));
     uint64_t Seed = static_cast<uint64_t>(Opt.GetInt("seed"));
     RNGSync Rgen(Seed);
 
     std::unordered_map<DART::Edge, std::vector<double>> EdgeProbs = ReadEdges(Opt.GetString("edgeProbs"));
     Log1("read " + std::to_string(EdgeProbs.size()) + " edges");
+    
+    //Compute the centrality of the original network
+    DART::AsyncMap<std::string, double> OrigCentrMap;
+    OrigCentrMap.Activate();
+    DART::BufferedIncrementer<std::string, double> OrigCentrBuffInc(OrigCentrMap, BuffSize);
+    upcxx::barrier();
+
+    Log1("computing original centrality");
+    DART::Network G;
+    for(const auto& [Edge, Probs] : EdgeProbs){
+        G.AddNodeIfMissing(Edge.NodeA);
+        G.AddNodeIfMissing(Edge.NodeB);
+        G.AddEdge(Edge.NodeA, Edge.NodeB);
+    }
+    std::vector<std::string> GNodes = G.GetNodeVector();
+    DART::LinearDomain GDomain(GNodes.size());
+    auto Start = GDomain.LocalOffset;
+    auto End = GDomain.LocalOffset + GDomain.LocalSize;
+    for(int i = Start; i < End; i++){
+        DART::BFSCentrality(G, GNodes[i], OrigCentrMap, OrigCentrBuffInc);
+        upcxx::progress();
+    }
+    OrigCentrBuffInc.FlushAll();
+    OrigCentrBuffInc.Wait();
+    upcxx::barrier();
+    std::unordered_map<std::string, double> OrigCentr = OrigCentrMap.Collapse();
 
     DART::AsyncMap<std::string, double> NodeProbMap;
     DART::AsyncMap<std::string, double> NodeCentrMap;
     NodeProbMap.Activate();
     NodeCentrMap.Activate();
 
-    size_t BuffSize = static_cast<size_t>(Opt.GetInt("BuffSize"));
     DART::BufferedIncrementer<std::string, double> ProbBuffInc(NodeProbMap, BuffSize);
     DART::BufferedIncrementer<std::string, double> CentrBuffInc(NodeCentrMap, BuffSize);
 
@@ -118,7 +144,7 @@ int main(int argc, char** argv){
             double NodeProb = 0.0;
             double NodeCentr = 0.0;
             if(RootProb.find(Node) != RootProb.end()) NodeProb = RootProb.at(Node);
-            if(RootCentr.find(Node) != RootCentr.end()) NodeCentr = RootCentr.at(Node);
+            if(RootCentr.find(Node) != RootCentr.end()) NodeCentr = OrigCentr.at(Node) - RootCentr.at(Node);
 
             std::ostringstream oss;
             std::ostringstream oss1;
