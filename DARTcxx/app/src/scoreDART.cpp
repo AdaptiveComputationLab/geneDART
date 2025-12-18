@@ -179,7 +179,7 @@ int main(int argc, char** argv){
             double NodeProb = 0.0;
             double NodeCentr = 0.0;
             if(RootProb.find(Node) != RootProb.end()) NodeProb = RootProb.at(Node);
-            if(RootCentr.find(Node) != RootCentr.end()) NodeCentr = static_cast<double>(OGRanks[Node] - NewRanks[Node]);
+            if(RootCentr.find(Node) != RootCentr.end()) NodeCentr = static_cast<double>(OGRanks[Node] - NewRanks[Node]) / (static_cast<double>(OGRanks[Node]) + 1.0);
 
             std::ostringstream oss;
             std::ostringstream oss1;
