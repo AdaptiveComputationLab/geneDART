@@ -174,12 +174,15 @@ int main(int argc, char** argv){
             NewRanks[NodeVector[i]] = i;
         }
 
-        OutputRecords.emplace_back(std::vector<std::string>{"node", "prob", "centr"});
+        OutputRecords.emplace_back(std::vector<std::string>{"node", "prob", "centr", "centrRank", "originalCentrRank", "improvement"});
         for(const auto& Node : NodeVector){
             double NodeProb = 0.0;
             double NodeCentr = 0.0;
+            double NodeCentrRank = static_cast<double>(NewRanks[Node]);
+            double NodeOrigCentrRank = static_cast<double>(OGRanks[Node]);
+            double NodeCentrImprovement = (NodeOrigCentrRank - NodeCentrRank)/(NodeOrigCentrRank + 1.0);
             if(RootProb.find(Node) != RootProb.end()) NodeProb = RootProb.at(Node);
-            if(RootCentr.find(Node) != RootCentr.end()) NodeCentr = static_cast<double>(OGRanks[Node] - NewRanks[Node]) / (static_cast<double>(OGRanks[Node]) + 1.0);
+            if(RootCentr.find(Node) != RootCentr.end()) NodeCentr = RootCentr.at(Node);
 
             std::ostringstream oss;
             std::ostringstream oss1;
