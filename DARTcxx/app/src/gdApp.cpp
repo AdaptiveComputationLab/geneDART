@@ -284,7 +284,7 @@ void GDApp::RunSampler(){
     for(int i = 0; i < m_Opt.GetInt("chains"); i++){
         upcxx::barrier();
         std::string CMD = m_Opt.GetString("sampler");
-        CMD += " sample data file=tempChanges.json num_threads=" +
+        CMD += " sample num_samples=100 data file=tempChanges.json num_threads=" +
             std::to_string(m_Opt.GetInt("threads")) +
             " output file=tempSamples.csv";
         if(upcxx::rank_me() == 0){
