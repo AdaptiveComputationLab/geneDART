@@ -180,8 +180,10 @@ int main(int argc, char** argv){
             NewRanks[NodeVector[i]] = i;
         }
 
-        auto CompareRanks = [&NewRanks](const std::string& a, const std::string& b) -> bool {
-            return NewRanks.at(a) > NewRanks.at(b);
+        auto CompareRanks = [&NewRanks, &OGRanks](const std::string& a, const std::string& b) -> bool {
+            double ImprovementA = ( OGRanks.at(a) - NewRanks.at(a) )/ (OGRanks.at(a) + 1.0);
+            double ImprovementB = ( OGRanks.at(b) - NewRanks.at(b) )/ (OGRanks.at(b) + 1.0);
+            return ImprovementA > ImprovementB;
         };
         std::sort(NodeVector.begin(), NodeVector.end(), CompareRanks);
 
