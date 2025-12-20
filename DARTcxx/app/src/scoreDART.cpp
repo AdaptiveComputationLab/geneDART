@@ -74,7 +74,9 @@ int main(int argc, char** argv){
         std::unordered_map<std::string, int> PathsTo;
         DART::BFSCentrality(G, GNodes[i], PathsTo, Prev);
         for(int j = Start+1; j < GNodes.size(); j++){
-            if(Prev.find(GNodes[j]) == Prev.end()) continue;
+            if(Prev.at(GNodes[j]).size() == 0){
+                continue;
+            }
             DART::TravCentr(Prev, GNodes[j], PathsTo,
                     OrigCentrBuffInc);
             upcxx::progress();
@@ -134,7 +136,7 @@ int main(int argc, char** argv){
             std::unordered_map<std::string, int> PathsTo;
             DART::BFSCentrality(SampledNet, NodeVector[ni], PathsTo, Prev);
             for(int j = ni + 1; j < NodeVector.size(); j++){
-                if(Prev.find(NodeVector[j]) == Prev.end()) {
+                if(Prev.at(NodeVector[j]).size() == 0){
                     continue;
                 }
                 DART::TravCentr(Prev, NodeVector[j], PathsTo,
