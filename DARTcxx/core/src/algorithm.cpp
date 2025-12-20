@@ -235,8 +235,8 @@ namespace DART {
 
     void BFSCentrality(const Network& Net,
             const std::string& Source,
-            DART::AsyncMap<std::string, double>& CentrMap,
-            BufferedIncrementer<std::string, double>& BuffInc){
+            std::unordered_map<std::string, int>& PathsTo,
+            DAG& Prev){
         if(!Net.HasNode(Source)){
             throw std::invalid_argument("tried to run BFS on non-existent node");
         }
@@ -244,34 +244,46 @@ namespace DART {
         std::queue<std::string> Frontier;
         std::unordered_set<std::string> Visited;
         std::unordered_map<std::string, int> Dist;
-        std::unordered_map<std::string, double> PathsTo;
 
         Visited.insert(Source);
-        PathsTo[Source] = 1.0;
+        PathsTo[Source] = 1;
         Frontier.push(Source);
         int NodeCount = Net.GetNodeVector().size();
         for(const auto& NodeName : Net.GetNodeVector()){
             Dist[NodeName] = NodeCount;
+            Prev.insert({NodeName, std::unordered_set<std::string>()});
         }
         Dist[Source] = 0;
 
         while(!Frontier.empty()){
             std::string Current = Frontier.front();
-            BuffInc.Inc(Current, PathsTo.at(Current));
             Frontier.pop();
             std::unordered_set<std::string> Neighbors = Net.GetNeighbors(Current);
             for(const auto& Nbr : Neighbors){
                 bool Seen = (Visited.find(Nbr) != Visited.end());
                 if(Seen && Dist.at(Nbr) == Dist.at(Current) + 1){
                     PathsTo[Nbr] += PathsTo[Current];
+                    Prev[Nbr].insert(Current);
                 }
                 if(!Seen){
+                    Prev[Nbr].insert(Current);
                     PathsTo[Nbr] = PathsTo.at(Current);
                     Dist[Nbr] = Dist[Current] + 1;
                     Visited.insert(Nbr);
                     Frontier.push(Nbr);
                 }
             }
+        }
+    }
+
+    void TravCentr(const DAG& BFSDag,
+            const std::string& Target,
+            const std::unordered_map<std::string, int>& PathsTo,
+            BufferedIncrementer<std::string, double>& BuffInc){
+        BuffInc.Inc(Target, static_cast<double>(PathsTo.at(Target)));
+        if(BFSDag.find(Target) == BFSDag.end()) return;
+        for(const auto& Next : BFSDag.at(Target)){
+            TravCentr(BFSDag, Next, PathsTo, BuffInc);
         }
     }
 

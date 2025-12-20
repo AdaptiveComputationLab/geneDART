@@ -93,7 +93,12 @@ namespace DART {
      */
     void BFSCentrality(const Network& Net,
             const std::string& Source,
-            DART::AsyncMap<std::string, double>& CentrMap,
+            std::unordered_map<std::string, int>& PathsTo,
+            DAG& Prev);
+
+    void TravCentr(const DAG& BFSDag,
+            const std::string& Target,
+            const std::unordered_map<std::string, int>& PathsTo,
             BufferedIncrementer<std::string, double>& BuffInc);
 }
 

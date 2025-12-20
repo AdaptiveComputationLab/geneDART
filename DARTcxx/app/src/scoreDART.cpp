@@ -70,8 +70,15 @@ int main(int argc, char** argv){
     auto Start = GDomain.LocalOffset;
     auto End = GDomain.LocalOffset + GDomain.LocalSize;
     for(int i = Start; i < End; i++){
-        DART::BFSCentrality(G, GNodes[i], OrigCentrMap, OrigCentrBuffInc);
-        upcxx::progress();
+        DART::DAG  Prev;
+        std::unordered_map<std::string, int> PathsTo;
+        DART::BFSCentrality(G, GNodes[i], PathsTo, Prev);
+        for(int j = Start+1; j < GNodes.size(); j++){
+            if(Prev.find(GNodes[j]) == Prev.end()) continue;
+            DART::TravCentr(Prev, GNodes[j], PathsTo,
+                    OrigCentrBuffInc);
+            upcxx::progress();
+        }
     }
     OrigCentrBuffInc.FlushAll();
     OrigCentrBuffInc.Wait();
@@ -123,8 +130,17 @@ int main(int argc, char** argv){
 
         DART::LinearDomain Domain(NodeVector.size());
         for(uint ni = Domain.LocalOffset; ni < Domain.LocalOffset + Domain.LocalSize; ni++){
-            DART::BFSCentrality(SampledNet, NodeVector[ni], NodeCentrMap, CentrBuffInc);
-            upcxx::progress();
+            DART::DAG Prev;
+            std::unordered_map<std::string, int> PathsTo;
+            DART::BFSCentrality(SampledNet, NodeVector[ni], PathsTo, Prev);
+            for(int j = ni + 1; j < NodeVector.size(); j++){
+                if(Prev.find(NodeVector[j]) == Prev.end()) {
+                    continue;
+                }
+                DART::TravCentr(Prev, NodeVector[j], PathsTo,
+                       CentrBuffInc);
+                upcxx::progress();
+            }
         }
         ProbBuffInc.FlushAll();
         CentrBuffInc.FlushAll();
