@@ -14,6 +14,12 @@ void Log1(std::string Msg){
         std::cout << "[LOG]: " << Msg << std::endl;
 }
 
+std::string GetPrecString(double Value, int Prec){
+    std::ostringstream oss;
+    oss << std::fixed << std::setprecision(Prec) << Value;
+    return oss.str();
+}
+
 std::unordered_map<DART::Edge, std::vector<double>> ReadEdges(std::string FName){
     std::unordered_map<DART::Edge, std::vector<double>> Result;
     std::vector<DART::CSVRecord> EdgeProbRecords = DART::ReadCSV(FName);
@@ -184,13 +190,10 @@ int main(int argc, char** argv){
             if(RootProb.find(Node) != RootProb.end()) NodeProb = RootProb.at(Node);
             if(RootCentr.find(Node) != RootCentr.end()) NodeCentr = RootCentr.at(Node);
 
-            std::ostringstream oss;
-            std::ostringstream oss1;
-            oss << std::fixed << std::setprecision(10) << NodeProb;
-            oss1 << std::fixed << std::setprecision(10) << NodeCentr;
-            std::string NodeProbStr = oss.str();
-            std::string NodeCentrStr = oss1.str();
-            OutputRecords.push_back(std::vector<std::string>{Node, NodeProbStr, NodeCentrStr});
+            OutputRecords.push_back(std::vector<std::string>{Node,
+                    GetPrecString(NodeProb, 10), GetPrecString(NodeCentr, 10),
+                    GetPrecString(NodeCentrRank, 10), GetPrecString(NodeOrigCentrRank, 10),
+                    GetPrecString(NodeCentrImprovement, 10)});
         }
 
         DART::WriteCSV(OutputRecords, Opt.GetString("outputFile"));
