@@ -131,7 +131,7 @@ void GDApp::ObserveEdges(){
             float Delta = m_Deltas.at(EndNodes);
             DART::ObsRecord Update{0, 0};
             if(Delta > m_Tau){
-                Update.ChangeCount = 1;
+                Update.ChangeCount = static_cast<int>(std::floor(Delta));
             } else {
                 Update.SameCount = 1;
             }

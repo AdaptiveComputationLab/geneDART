@@ -98,9 +98,6 @@ namespace DART {
                     NodeName = ExprRecords[i][j];
                 } else {
                     auto ExprVal = std::stod(ExprRecords[i][j]);
-                    if(ExprVal > Epsilon){
-                        ExprVal = std::log2(ExprVal);
-                    }
                     std::string SampleName = HeaderMap.at(j);
                     if(PLabels.LabelsA.find(SampleName) != PLabels.LabelsA.end()){
                         ExprAVec.push_back(ExprVal);
