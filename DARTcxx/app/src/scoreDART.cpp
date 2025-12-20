@@ -180,6 +180,11 @@ int main(int argc, char** argv){
             NewRanks[NodeVector[i]] = i;
         }
 
+        auto CompareRanks = [&NewRanks](const std::string& a, const std::string& b) -> bool {
+            return NewRanks.at(a) > NewRanks.at(b);
+        };
+        std::sort(NodeVector.begin(), NodeVector.end(), CompareRanks);
+
         OutputRecords.emplace_back(std::vector<std::string>{"node", "prob", "centr", "centrRank", "originalCentrRank", "improvement"});
         for(const auto& Node : NodeVector){
             double NodeProb = 0.0;
