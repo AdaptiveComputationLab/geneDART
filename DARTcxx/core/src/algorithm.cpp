@@ -103,18 +103,21 @@ namespace DART {
     void ExpandAndInc(const std::string& CurrentNode,
             const DAG& Prev,
             const ObsRecord& RecordUpdate,
-            AsyncMap<Edge, ObsRecord>& EdgeObs,
             BufferedIncrementer<Edge, ObsRecord>& BuffInc,
-            NodeSet& Expanded){
+            NodeSet& Expanded,
+            std::unordered_set<Edge>& Traversed){
         Expanded.insert(CurrentNode);
         NodeSet PrevNodes = Prev.at(CurrentNode);
         
         for(const auto& Nbr : PrevNodes){
             Edge EdgeK(CurrentNode, Nbr);
-            BuffInc.Inc(EdgeK, RecordUpdate);
+            if(Traversed.find(EdgeK) == Traversed.end()){
+                BuffInc.Inc(EdgeK, RecordUpdate);
+                Traversed.insert(EdgeK);
+            }
             if(Expanded.find(Nbr) == Expanded.end()){
                 ExpandAndInc(Nbr, Prev, RecordUpdate,
-                        EdgeObs, BuffInc, Expanded);
+                    BuffInc, Expanded, Traversed);
             }
         }
     }
@@ -129,7 +132,8 @@ namespace DART {
             throw std::invalid_argument("attempted to traverse with non-existent source");
         }
         NodeSet Expanded;
-        ExpandAndInc(Target, Prev, RecordUpdate, EdgeObs, BuffInc, Expanded);
+        std::unordered_set<Edge> Traversed;
+        ExpandAndInc(Target, Prev, RecordUpdate, BuffInc, Expanded, Traversed);
     }
 
 

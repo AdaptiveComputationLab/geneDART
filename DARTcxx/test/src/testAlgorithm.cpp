@@ -118,8 +118,9 @@ bool TestCountObservations(){
     DART::ObsRecord RecordInc = {0, 1};
     DART::AsyncMap<DART::Edge, DART::ObsRecord> EdgeObs;
     EdgeObs.Activate();
-
     DART::BufferedIncrementer<DART::Edge, DART::ObsRecord> BuffInc(EdgeObs, 1);
+
+    upcxx::barrier();
 
     if(upcxx::rank_me() == 0){
         DART::CountObservations(PrevDAG,"D", RecordInc, EdgeObs, BuffInc);
@@ -130,13 +131,13 @@ bool TestCountObservations(){
 
     //Stacking barriers here just so that if the test is run with a small
     //number of processors, deadlock is avoided by ranks getting user level progress
-    DART::ObsRecord DB = EdgeObs.At(DART::Edge("D", "B")).wait();
+    DART::ObsRecord DB = EdgeObs.AtDef(DART::Edge("D", "B"), DART::ObsRecord{0,0}).wait();
     upcxx::barrier();
-    DART::ObsRecord DC = EdgeObs.At(DART::Edge("D", "C")).wait();
+    DART::ObsRecord DC = EdgeObs.AtDef(DART::Edge("D", "C"), DART::ObsRecord{0,0}).wait();
     upcxx::barrier();
-    DART::ObsRecord BA = EdgeObs.At(DART::Edge("B", "A")).wait();
+    DART::ObsRecord BA = EdgeObs.AtDef(DART::Edge("B", "A"), DART::ObsRecord{0,0}).wait();
     upcxx::barrier();
-    DART::ObsRecord CA = EdgeObs.At(DART::Edge("C", "A")).wait();
+    DART::ObsRecord CA = EdgeObs.AtDef(DART::Edge("C", "A"), DART::ObsRecord{0,0}).wait();
     upcxx::barrier();
     
     if(DB.SameCount != 1 || DB.ChangeCount != 0){
