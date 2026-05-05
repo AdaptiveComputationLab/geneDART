@@ -2,6 +2,7 @@
 #include <unordered_map>
 #include <algorithm>
 #include <fstream>
+#include <filesystem>
 #include <cmath>
 #include <sstream>
 #include <chrono>
@@ -49,6 +50,9 @@ Options HandleArgs(const int &argc, char **argv){
     Opt.AddInt("MaxSample", "m", "1000", "maximum sample size for traversal tiebreak");
     Opt.AddInt("BuffSize", "bs", "1000", "maximum size for buffered rpcs in async maps");
     Opt.AddString("DAGdir", "d", "", "if set, use precomputed and cached DAGs at this directory");
+    Opt.AddString("DeltasOut", "do", "", "if set, write delta values to this file (CSV)");
+    Opt.AddString("EdgeCountsOut", "eco", "", "if set, write edge counts to this file (CSV)");
+    Opt.AddString("SamplesOut", "so", "", "if set, write STAN samples to this file (JSON)");
     Opt.ParseArgs(argc, argv);
     return Opt;
 }
@@ -80,6 +84,17 @@ void GDApp::ComputeDeltas(){
                                    NodesWithExpr,
                                    m_LocalSources,
                                    true);
+
+    std::string DeltasOut = m_Opt.GetString("DeltasOut");
+    if(DeltasOut != ""){
+        DART::WriteMapParallel<DART::Edge, float>(
+            DeltasOut,
+            m_Deltas,
+            [](const DART::Edge& e) { return e.NodeA + "|" + e.NodeB; },
+            [](const float& v) { return std::to_string(v); }
+        );
+        Log1("wrote deltas to file: " + DeltasOut);
+    }
 
     upcxx::barrier();
 }
@@ -143,6 +158,21 @@ void GDApp::ObserveEdges(){
     BuffInc.FlushAll();
     BuffInc.Wait();
     upcxx::barrier();
+
+    std::string FName = m_Opt.GetString("EdgeCountsOut");
+    if(FName != ""){
+        using KeyT = DART::Edge;
+        using ValT = DART::ObsRecord;
+        auto StringifyK = [](const KeyT& e){
+            return e.NodeA + "|" + e.NodeB;
+        };
+        auto StringifyV = [](const ValT& r){
+            return std::to_string(r.ChangeCount) + "|" + std::to_string(r.SameCount);
+        };
+        std::unordered_map<KeyT, ValT> LocalMap = m_EdgeObs.GetLocalMap();
+        DART::WriteMapParallel<KeyT, ValT>(FName, LocalMap, StringifyK, StringifyV);
+        Log1("wrote edge counts to " + FName);
+    }
 
     Log1("collecting dist record counts");
     DART::AsyncMap<DART::ObsRecord, int> DistRecords;
@@ -278,6 +308,14 @@ void GDApp::WriteSamplerInput(){
         if(i < NumRecords - 1) File << ",";
     }
     File << "]}";
+    File.close();
+
+    std::string SamplesOut = m_Opt.GetString("SamplesOut");
+    if(SamplesOut != ""){
+        std::filesystem::copy(OutputFName, SamplesOut,
+            std::filesystem::copy_options::overwrite_existing);
+        Log1("wrote samples to " + SamplesOut);
+    }
 }
 
 void GDApp::RunSampler(){
