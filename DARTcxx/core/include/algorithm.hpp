@@ -21,6 +21,9 @@ namespace DART {
         UPCXX_SERIALIZED_FIELDS(ChangeCount, SameCount)
     };
 
+    //Permutes the ExprData in place
+    void PermuteExpr(ExprMap& ExprA, ExprMap& ExprB, RNG& Rand);
+
     /**
      *@brief compute the deltas of all node pairs given their expression vectors
      *@param Deltas a ref to AsyncMap<Edge, float> a map of edges -> delta as an AsyncMap<Edge, float>

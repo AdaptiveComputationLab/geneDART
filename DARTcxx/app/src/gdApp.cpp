@@ -53,6 +53,7 @@ Options HandleArgs(const int &argc, char **argv){
     Opt.AddString("DeltasOut", "do", "", "if set, write delta values to this file (CSV)");
     Opt.AddString("EdgeCountsOut", "eco", "", "if set, write edge counts to this file (CSV)");
     Opt.AddString("SamplesOut", "so", "", "if set, write STAN samples to this file (JSON)");
+    Opt.AddBool("Permute", "pm", false, "if set, permute expression data after loading");
     Opt.ParseArgs(argc, argv);
     return Opt;
 }
@@ -70,6 +71,11 @@ void GDApp::ReadDataFiles(){
 
     Log1("Reading network data from " + m_Opt.GetString("network"));
     m_Net = DART::ReadNetworkFile(m_Opt.GetString("network"));
+
+    if(m_Opt.GetBool("Permute")){
+        Log1("Permuting expression data");
+        DART::PermuteExpr(m_Expr.ExprA, m_Expr.ExprB, m_RNG);
+    }
 }
 
 void GDApp::ComputeDeltas(){
