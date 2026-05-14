@@ -15,7 +15,7 @@
 #include <cmath>
 #include <vector>
 #include <cassert>
-#include <type_traits>
+#include <fstream>
 
 
 namespace DART {
@@ -314,4 +314,36 @@ namespace DART {
         size_t LocalOffset;
         LinearDomain(size_t _TotalSize);
     };
+
+    //This is a function used for diagnostic purposes
+    //to dump a map to disk when that map is distributed across ranks.
+    //NOTE: This is not for AsyncMap, but just std::unordered_map.
+    template<typename K, typename V>
+    void WriteMapParallel(std::string FName,
+                          const std::unordered_map<K, V>& Map,
+                          std::function<std::string(const K&)> StringifyKey,
+                          std::function<std::string(const V&)> StringifyVal){
+        //Note: KL (2026-05-04) this can be made much more efficient,
+        //      but it is mainly for diagnostic purposes so for simplicity
+        //      each rank just writes to the file atomicly
+        
+        //Set up the file on rank 0
+        if(upcxx::rank_me() == 0){
+            std::ofstream CreateF(FName);
+            CreateF.close();
+        }
+        upcxx::barrier();
+
+        for(int Rank = 0; Rank < upcxx::rank_n(); Rank++){
+            if(Rank == upcxx::rank_me()){
+                std::ofstream WriteF(FName, std::ios::app);
+                for(const auto& [Key, Val] : Map){
+                    WriteF << StringifyKey(Key) << "," << StringifyVal(Val) << "\n";
+                }
+                WriteF.close();
+            }
+            upcxx::barrier();
+        }
+    }
+
 }
