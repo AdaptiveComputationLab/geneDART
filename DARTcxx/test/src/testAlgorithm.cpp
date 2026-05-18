@@ -1,4 +1,5 @@
 #include <upcxx/upcxx.hpp>
+#include <algorithm>
 #include "networks.hpp"
 #include "parallel.hpp"
 #include "testing.hpp"
@@ -228,6 +229,55 @@ bool TestCentrality(){
     return true;
 }
 
+bool TestPermuteExpr(){
+    DART::ExprMap ExprA;
+    DART::ExprMap ExprB;
+
+    ExprA["A"] = {1.0, 2.0, 3.0};
+    ExprA["B"] = {4.0, 5.0};
+    ExprA["C"] = {7.0, 8.0, 9.0, 10.0};
+
+    ExprB["A"] = {4.0, 5.0};
+    ExprB["B"] = {6.0, 7.0, 8.0};
+    ExprB["C"] = {11.0};
+
+    auto SortedCombined = [](const std::vector<double>& VA, const std::vector<double>& VB){
+        std::vector<double> Combined(VA.begin(), VA.end());
+        Combined.insert(Combined.end(), VB.begin(), VB.end());
+        std::sort(Combined.begin(), Combined.end());
+        return Combined;
+    };
+
+    std::unordered_map<std::string, size_t> OrigSizeA, OrigSizeB;
+    std::unordered_map<std::string, std::vector<double>> OrigSorted;
+    for(const auto& [Key, Vec] : ExprA){
+        OrigSizeA[Key] = Vec.size();
+        OrigSizeB[Key] = ExprB.at(Key).size();
+        OrigSorted[Key] = SortedCombined(Vec, ExprB.at(Key));
+    }
+
+    RNG Rand(42);
+    DART::PermuteExpr(ExprA, ExprB, Rand);
+
+    for(const auto& [Key, Vec] : ExprA){
+        if(Vec.size() != OrigSizeA.at(Key)){
+            LogMsg("PermuteExpr changed ExprA vector size for key " + Key);
+            return false;
+        }
+        if(ExprB.at(Key).size() != OrigSizeB.at(Key)){
+            LogMsg("PermuteExpr changed ExprB vector size for key " + Key);
+            return false;
+        }
+        std::vector<double> AfterSorted = SortedCombined(Vec, ExprB.at(Key));
+        if(AfterSorted != OrigSorted.at(Key)){
+            LogMsg("PermuteExpr changed the combined value set for key " + Key);
+            return false;
+        }
+    }
+
+    return true;
+}
+
 int main(){
     upcxx::init();
     bool Result;
@@ -244,6 +294,7 @@ int main(){
 
     if(upcxx::rank_me() == 0){
         ReportResult(TestBFS(),"TestBFS()");
+        ReportResult(TestPermuteExpr(), "TestPermuteExpr()");
     }
 
     upcxx::barrier();

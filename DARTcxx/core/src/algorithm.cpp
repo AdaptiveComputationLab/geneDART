@@ -11,6 +11,27 @@ namespace DART {
         return *this;
     }
 
+    void PermuteExpr(ExprMap& ExprA, ExprMap& ExprB, RNG& Rand){
+        for(auto& [Key, VecA] : ExprA){
+            auto& VecB = ExprB.at(Key);
+            size_t nA = VecA.size();
+            size_t Total = nA + VecB.size();
+
+            std::vector<double> Combined;
+            Combined.reserve(Total);
+            Combined.insert(Combined.end(), VecA.begin(), VecA.end());
+            Combined.insert(Combined.end(), VecB.begin(), VecB.end());
+
+            for(size_t i = Total - 1; i > 0; --i){
+                size_t j = static_cast<size_t>(Rand.RandInt(0, static_cast<int>(i)));
+                std::swap(Combined[i], Combined[j]);
+            }
+
+            std::copy(Combined.begin(), Combined.begin() + nA, VecA.begin());
+            std::copy(Combined.begin() + nA, Combined.end(), VecB.begin());
+        }
+    }
+
     std::unordered_map<Edge, float> ComputeDeltas(const ExprMap& ExprA,
                                                    const ExprMap& ExprB,
                                                    const std::vector<std::string>& NodeVector,
