@@ -59,7 +59,13 @@ Options HandleArgs(const int &argc, char **argv){
 
 GDApp::GDApp(const Options& Opt) :
     m_Opt(Opt),
-    m_RNG(Opt.GetInt("seed")){}
+    m_RNG(Opt.GetInt("seed")){
+    auto NanoSeconds = std::chrono::system_clock::now().time_since_epoch().count();
+    auto RandNum = m_RNG.RandInt(0,1000);
+    NanoSeconds = upcxx::broadcast(NanoSeconds, 0).wait();
+    RandNum = upcxx::broadcast(RandNum, 0).wait();
+    m_Prefix = std::to_string(RandNum) + std::to_string(NanoSeconds);
+}
 
 void GDApp::ReadDataFiles(){
     Log1("Reading phenotype labels from " + m_Opt.GetString("pheno"));
@@ -277,8 +283,7 @@ void GDApp::WriteSamplerInput(){
         return;
     
     Log1("writing sampler input to temporary file");
-
-    std::string OutputFName = "tempChanges.json";
+    std::string OutputFName = "tempChanges-" + m_Prefix + ".json";
     std::ofstream File(OutputFName);
     if(!File) throw std::invalid_argument("could not open a temporary file to save input for sampler");
     
@@ -322,9 +327,10 @@ void GDApp::RunSampler(){
     for(int i = 0; i < m_Opt.GetInt("chains"); i++){
         upcxx::barrier();
         std::string CMD = m_Opt.GetString("sampler");
-        CMD += " sample num_samples=100 data file=tempChanges.json num_threads=" +
+        CMD += " sample num_samples=100 data file=tempChanges-" +
+            m_Prefix + ".json num_threads=" +
             std::to_string(m_Opt.GetInt("threads")) +
-            " output file=tempSamples.csv";
+            " output file=tempSamples-" + m_Prefix + ".csv";
         if(upcxx::rank_me() == 0){
             std::system(CMD.c_str());
             auto BarrierFuture = upcxx::barrier_async();
@@ -340,7 +346,8 @@ void GDApp::RunSampler(){
         upcxx::barrier();
     
 
-        std::vector<DART::CSVRecord> SampleRecords = DART::ReadCSV("tempSamples.csv");
+        std::string SamplesFName = "tempSamples-" + m_Prefix + ".csv";
+        std::vector<DART::CSVRecord> SampleRecords = DART::ReadCSV(SamplesFName);
         std::unordered_map<std::string, size_t> SampleHeaderMap;
         for(size_t hi = 0; hi < SampleRecords[0].size(); hi++){
             std::string Name = SampleRecords[0][hi];
@@ -421,6 +428,10 @@ void GDApp::WriteEdgeProbs(){
 }
 
 void GDApp::CleanUp(){
-    std::remove("tempChanges.json");
-    std::remove("tempSamples.csv");
+    std::string ChangesPath = "tempChanges-" +
+        m_Prefix + ".json";
+    std::string SamplesPath = "tempSamples-" +
+        m_Prefix + ".csv";
+    std::remove(ChangesPath.c_str());
+    std::remove(SamplesPath.c_str());
 }
