@@ -78,7 +78,7 @@ void GDApp::ReadDataFiles(){
     Log1("Reading network data from " + m_Opt.GetString("network"));
     m_Net = DART::ReadNetworkFile(m_Opt.GetString("network"));
 
-    if(m_Opt.GetBool("Permute")){
+        if(m_Opt.GetBool("Permute")){
         Log1("Permuting expression data");
         DART::PermuteExpr(m_Expr.ExprA, m_Expr.ExprB, m_RNG);
     }
