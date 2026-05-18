@@ -86,6 +86,7 @@ class GDApp {
         float m_Tau;
         RNG m_RNG;
         std::vector<DART::SampleData> m_Samples;
+        std::string m_Prefix;
 };
 
 Options HandleArgs(const int& argc, char** argv);
