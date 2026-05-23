@@ -30,6 +30,8 @@ def main():
     Parser.add_argument("-Th", "--Threads", type = int,
                         help="if this flag is provided, cmake will try to use this many threads.",
                         default=1)
+    Parser.add_argument("--Binary", type = str,
+                        help = "build only a specific binary target")
     Args = Parser.parse_args()
 
     BuildThreads = Args.Threads
@@ -54,7 +56,15 @@ def main():
                    cwd = BuildPath.absolute())
     
     InfoMsg("building")
-    subprocess.run(["cmake", "--build", ".", "-j", str(BuildThreads)],
+    BuildCmd = ["cmake",
+                "--build",
+                ".",
+                "-j",
+                str(BuildThreads)]
+    if(Args.Binary is not None):
+        BuildCmd.append("--target")
+        BuildCmd.append(Args.Binary)
+    subprocess.run(BuildCmd,
                    cwd = BuildPath.absolute())
 
     InfoMsg("installing binaries to bin dir")
@@ -63,13 +73,17 @@ def main():
     Targets = ["app/src/geneDART",
                "app/src/cacheDAGs",
                "app/src/scoreDART",
+               "app/src/GeneDartMultiMode",
                "test/src/testParallel",
                "test/src/testNetworks",
                "test/src/testAlgorithm",
                "test/src/testData"]
-    Parallel = [True, True, True, True, False, True, False]
+    Parallel = [True, True, True, True, True, False, True, False]
     for Tgt in Targets:
         BinName = Tgt.split("/")[-1]
+        if Args.Binary is not None:
+            if BinName != Args.Binary:
+                continue
         shutil.move(f"{BuildPath.absolute()}/{Tgt}", f"{BinPath.absolute()}/{BinName}")
 
     if(Args.RunTests):

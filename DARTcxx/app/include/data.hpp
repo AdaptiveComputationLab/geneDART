@@ -7,6 +7,9 @@
 
 namespace DART {
     typedef std::vector<std::string> CSVRecord;
+
+    using CsvElem = std::unordered_map<std::string, std::string>;
+
     struct PhenoLabels {
         std::unordered_set<std::string> LabelsA;
         std::unordered_set<std::string> LabelsB;

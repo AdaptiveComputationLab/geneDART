@@ -11,6 +11,40 @@ namespace DART {
         return *this;
     }
 
+    ObsRecordMM& ObsRecordMM::operator+=(const ObsRecordMM& Other){
+        std::vector<uint64_t> ResultChangeCount(ChangeCount.size());
+        std::vector<uint64_t> ResultSameCount(SameCount.size());
+        std::transform(
+                ChangeCount.begin(),
+                ChangeCount.end(),
+                Other.ChangeCount.begin(), 
+                ResultChangeCount.begin(),
+                std::plus<uint64_t>{}
+        );
+        std::transform(
+                SameCount.begin(),
+                SameCount.end(),
+                Other.SameCount.begin(), 
+                ResultSameCount.begin(),
+                std::plus<uint64_t>{}
+        );
+        ChangeCount = ResultChangeCount;
+        SameCount = ResultSameCount;
+        return *this;
+    }
+    std::string ObsRecordMM::AsString() const {
+        std::string Result = "change: (";
+        for(const auto& Val : ChangeCount){
+            Result += std::to_string(Val) + ",";
+        }
+        Result += "), same: (";
+        for(const auto& Val : SameCount){
+            Result += std::to_string(Val) + ",";
+        }
+        Result += ")";
+        return Result;
+    }
+
     void PermuteExpr(ExprMap& ExprA, ExprMap& ExprB, RNG& Rand){
         for(auto& [Key, VecA] : ExprA){
             auto& VecB = ExprB.at(Key);
@@ -33,10 +67,10 @@ namespace DART {
     }
 
     std::unordered_map<Edge, float> ComputeDeltas(const ExprMap& ExprA,
-                                                   const ExprMap& ExprB,
-                                                   const std::vector<std::string>& NodeVector,
-                                                   std::vector<std::string>& LocalSources,
-                                                   const bool& Verbose){
+            const ExprMap& ExprB,
+            const std::vector<std::string>& NodeVector,
+            std::vector<std::string>& LocalSources,
+            const bool& Verbose){
 
         std::unordered_map<Edge, float> ResultDeltas;
 
@@ -155,6 +189,58 @@ namespace DART {
         NodeSet Expanded;
         std::unordered_set<Edge> Traversed;
         ExpandAndInc(Target, Prev, RecordUpdate, BuffInc, Expanded, Traversed);
+    }
+
+    void ExpandAndIncMM(
+            const std::string& CurrentNode,
+            const DAG& Prev,
+            const ObsRecordMM& RecordUpdate,
+            BufferedIncrementer<Edge, ObsRecordMM>& BuffInc,
+            NodeSet& Expanded,
+            std::unordered_set<Edge>& Traversed){
+        Expanded.insert(CurrentNode);
+        NodeSet PrevNodes = Prev.at(CurrentNode);
+        
+        for(const auto& Nbr : PrevNodes){
+            Edge EdgeK(CurrentNode, Nbr);
+            if(Traversed.find(EdgeK) == Traversed.end()){
+                BuffInc.Inc(EdgeK, RecordUpdate);
+                Traversed.insert(EdgeK);
+            }
+            if(Expanded.find(Nbr) == Expanded.end()){
+                ExpandAndIncMM(
+                    Nbr,
+                    Prev,
+                    RecordUpdate,
+                    BuffInc,
+                    Expanded,
+                    Traversed
+                );
+            }
+        }
+    }
+
+    void CountObservationsMM(
+            const DAG& Prev,
+            const std::string& Target,
+            const ObsRecordMM& RecordUpdate,
+            AsyncMap<Edge, ObsRecordMM>& EdgeObs,
+            BufferedIncrementer<Edge, ObsRecordMM>& BuffInc){
+        if(Prev.find(Target) == Prev.end()){
+            throw std::invalid_argument(
+                "attempted to traverse with non-existent source"
+            );
+        }
+        NodeSet Expanded;
+        std::unordered_set<Edge> Traversed;
+        ExpandAndIncMM(
+            Target,
+            Prev,
+            RecordUpdate,
+            BuffInc,
+            Expanded,
+            Traversed
+        );
     }
 
 
