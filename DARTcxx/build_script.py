@@ -51,6 +51,7 @@ def main():
                  f"-DCMAKE_CXX_COMPILER={CCPath.absolute()}"]
     if Args.Debug:
         CMakeCMD.append("-DCMAKE_BUILD_TYPE=Debug")
+        CMakeCMD.append("--debug-find")
 
     subprocess.run(CMakeCMD,
                    cwd = BuildPath.absolute())

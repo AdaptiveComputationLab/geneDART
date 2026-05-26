@@ -169,7 +169,7 @@ double CalcQMM(const SampleMM& Sample, const DART::ObsRecordMM Rec){
     double LogB = std::log(1.0 - Sample.Rho);
     for(uint64_t mi = 0; mi < Sample.Alphas.size(); mi++){
         auto Yes = Rec.ChangeCount[mi];
-        auto No = Rec.ChangeCount[mi];
+        auto No = Rec.SameCount[mi];
         auto Alpha = Sample.Alphas[mi];
         auto Beta = Sample.Betas[mi];
         LogA += Yes*Alpha + No*(1.0 - Alpha);
