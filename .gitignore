@@ -7,6 +7,15 @@ DARTcxx/build/
 DARTcxx/bin/
 DARTGo/bin/
 STAN/bin/
+**/__pycache__/
+
+### local data dirs
+**/TestData/
+**/LocalData/
 
 ### cmake artifacnts
 .cache
+
+### data tar balls
+*.tar.gz
+*.tar

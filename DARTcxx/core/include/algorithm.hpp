@@ -21,6 +21,19 @@ namespace DART {
         UPCXX_SERIALIZED_FIELDS(ChangeCount, SameCount)
     };
 
+    struct ObsRecordMM{
+        std::vector<uint64_t> ChangeCount;
+        std::vector<uint64_t> SameCount;
+        std::string AsString() const;
+        ObsRecordMM& operator+=(const ObsRecordMM& Other);
+        bool operator==(const ObsRecordMM& Other) const {
+            return (
+                (ChangeCount == Other.ChangeCount) && (SameCount == Other.SameCount)
+            );
+        }
+        UPCXX_SERIALIZED_FIELDS(ChangeCount, SameCount)
+    };
+
     //Permutes the ExprData in place
     void PermuteExpr(ExprMap& ExprA, ExprMap& ExprB, RNG& Rand);
 
@@ -60,6 +73,13 @@ namespace DART {
             const ObsRecord& RecordUpdate,
             AsyncMap<Edge, ObsRecord>& EdgeObs,
             BufferedIncrementer<Edge, ObsRecord>& BuffInc);
+
+    void CountObservationsMM(
+            const DAG& Prev,
+            const std::string& Target,
+            const ObsRecordMM& RecordUpdate,
+            AsyncMap<Edge, ObsRecordMM>& EdgeObs,
+            BufferedIncrementer<Edge, ObsRecordMM>& BuffInc);
 
 
     /**
@@ -112,5 +132,28 @@ struct std::hash<DART::ObsRecord> {
         std::size_t hA = std::hash<uint64_t>()(Obs.ChangeCount);
         std::size_t hB = std::hash<uint64_t>()(Obs.SameCount);
         return hA ^ (hB << 1);
+    }
+};
+
+template<>
+struct std::hash<DART::ObsRecordMM> {
+    std::size_t operator()(const DART::ObsRecordMM& Obs) const{
+        //hash rotation numbers credit:
+        //stack overflow users See and Thomas Mueller
+        //https://stackoverflow.com/questions/20511347/a-good-hash-function-for-a-vector/72073933#72073933 (note from KL 2026-05-23)
+        std::size_t Result = Obs.ChangeCount.size() + Obs.SameCount.size();
+        for(auto Val : Obs.ChangeCount){
+            Val = ((Val >> 16) ^ Val) * 0x45b9f3b;
+            Val = ((Val >> 16) ^ Val) * 0x45b9f3b;
+            Val = (Val >> 16) ^ Val;
+            Result ^= Val + 0x9e3779b9 + (Result << 6) + (Result >> 2);
+        }
+        for(auto Val : Obs.SameCount){
+            Val = ((Val >> 16) ^ Val) * 0x45b9f3b;
+            Val = ((Val >> 16) ^ Val) * 0x45b9f3b;
+            Val = (Val >> 16) ^ Val;
+            Result ^= Val + 0x9e3779b9 + (Result << 6) + (Result >> 2);
+        }
+        return Result;
     }
 };

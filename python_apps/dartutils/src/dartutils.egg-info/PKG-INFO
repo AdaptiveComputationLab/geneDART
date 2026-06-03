@@ -1,0 +1,11 @@
+Metadata-Version: 2.4
+Name: dartutils
+Version: 1.1.8
+Requires-Python: >=3.12
+Requires-Dist: scipy>=1.16
+Requires-Dist: numpy>=2.1
+Requires-Dist: pydeseq2>=0.5.2
+Requires-Dist: pandas>=2.3
+Requires-Dist: gseapy>=1.1.9
+Requires-Dist: networkx>=3.5
+Requires-Dist: matplotlib>=3.10

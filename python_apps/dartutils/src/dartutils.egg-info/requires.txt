@@ -1,0 +1,7 @@
+scipy>=1.16
+numpy>=2.1
+pydeseq2>=0.5.2
+pandas>=2.3
+gseapy>=1.1.9
+networkx>=3.5
+matplotlib>=3.10

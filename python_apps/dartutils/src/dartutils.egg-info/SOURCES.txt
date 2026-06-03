@@ -1,0 +1,10 @@
+pyproject.toml
+src/dartutils/__init__.py
+src/dartutils/alg.py
+src/dartutils/data.py
+src/dartutils/synth.py
+src/dartutils.egg-info/PKG-INFO
+src/dartutils.egg-info/SOURCES.txt
+src/dartutils.egg-info/dependency_links.txt
+src/dartutils.egg-info/requires.txt
+src/dartutils.egg-info/top_level.txt
