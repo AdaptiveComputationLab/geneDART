@@ -15,3 +15,7 @@ STAN/bin/
 
 ### cmake artifacnts
 .cache
+
+### data tar balls
+*.tar.gz
+*.tar
