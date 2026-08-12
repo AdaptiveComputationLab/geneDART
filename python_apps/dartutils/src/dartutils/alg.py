@@ -191,7 +191,7 @@ def SSGSEA(NodeScores: dict[str|float], Pathways: dict[str|list[str]]):
 
 def PreRank(NodeScores: dict[str|float], Pathways: dict[str|list[str]]):
     Data = pd.Series(NodeScores).sort_values(ascending = False)
-    Data = Data.apply(lambda x: np.log2(1.0 + x))
+    # Data = Data.apply(lambda x: np.log2(1.0 + x))
     print(Data.head())
     Result =  gp.prerank(rnk=Data,
                          gene_sets=Pathways,
