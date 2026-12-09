@@ -5,7 +5,18 @@ This repository contains implementations of the DART algorithm for inferring fun
 Briefly, DART takes as input a reference topology and measurements of changes in node correlations and infers
 posterior probabilities that capture the likelihood that any edge has been functionally altered.
 
-## Go implementation
+## C++ implementation
+The C++ implementation of DART can be found in the `DARTcxx` directory of this repo.
+
+### Building the C++ implementation
+The DART apps are built with cmake
+```bash
+cd DARTcxx
+cmake -B build -S .
+cmake --build build
+```
+
+## Go implementation (OUTDATED AS OF 2026-12-08)
 The Go implementation of DART can be found in the `DARTGo` directory of this repo.
 
 ### Building the Go implementation
@@ -18,16 +29,4 @@ And tests can be run automatically:
 ```bash
 cd DARTGo
 make tests
-```
-
-## C++ implementation
-The C++ implementation of DART can be found in the `DARTcxx` directory of this repo.
-
-### Building the C++ implementation
-The DART build system is cmake. We recommend building in a new build directory:
-```bash
-mkdir build
-cd build
-cmake path-to-DART/DARTcxx/ --DCMAKE_CXX_COMPILER=path-to-compiler-used-for-upcxx
-cmake --build .
 ```
