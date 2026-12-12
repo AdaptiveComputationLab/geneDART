@@ -1,0 +1,233 @@
+#include <algorithm>
+#include <catch2/catch_session.hpp>
+#include <catch2/catch_test_macros.hpp>
+#include <catch2/matchers/catch_matchers_floating_point.hpp>
+#include <catch2/matchers/catch_matchers.hpp>
+#include <upcxx/upcxx.hpp>
+
+#include "algorithm.hpp"
+#include "rng.hpp"
+#include "core-test-helpers.hpp"
+
+DART::ObsRecord   reduction_rec;
+DART::ObsRecordMM reduction_rec_mm;
+DistStrVec src_nodes;
+DistDeltaTable delta_tables;
+
+double TEST_EPS = 1e-8;
+
+int main(int argc, char* argv[]){
+    upcxx::init();
+    src_nodes = DistStrVec(StrVec{});
+    delta_tables = DistDeltaTable(DeltaTable{});
+
+    //parallel work to test
+    upcxx::barrier();
+    reduction_rec =    reduce_obs_records();
+    reduction_rec_mm = reduce_obs_records_mm();
+    upcxx::barrier();
+
+
+    upcxx::barrier();
+    (*delta_tables) = test_compute_deltas((*src_nodes));
+    upcxx::barrier();
+
+    //handle the catch2 session on the root rank
+    upcxx::barrier();
+    int result = 0;
+    if(upcxx::rank_me() == 0){
+        result = Catch::Session().run(argc, argv);
+    }
+
+    //cleanup upcxx
+    upcxx::barrier();
+    upcxx::finalize();
+    return result;
+}
+
+TEST_CASE("ObsRecords function as expected",
+          "[ObsRecord]") {
+    DART::ObsRecord rec{};
+    DART::ObsRecord another_rec{.ChangeCount = 2, .SameCount = 3};
+    DART::ObsRecord yet_another_rec{.ChangeCount = 2, .SameCount = 3};
+    REQUIRE(rec.ChangeCount == 0);
+    REQUIRE(rec.SameCount   == 0);
+    SECTION("adding two ObsRecords produces correct results"){
+        rec += another_rec;
+        REQUIRE(rec.ChangeCount == 2);
+        REQUIRE(rec.SameCount   == 3);
+        rec += another_rec;
+        REQUIRE(rec.ChangeCount == 4);
+        REQUIRE(rec.SameCount   == 6);
+    }
+    SECTION("can compare two ObsRecords"){
+        REQUIRE(rec != yet_another_rec);
+        REQUIRE(rec != another_rec);
+        REQUIRE(another_rec == yet_another_rec);
+    }
+}
+
+TEST_CASE("ObsRecordsMM function as expected",
+          "[ObsRecordMM]") {
+    DART::ObsRecordMM rec{
+        .ChangeCount = {0, 0},
+        .SameCount = {0, 0}
+    };
+    DART::ObsRecordMM another_rec{
+        .ChangeCount = {2, 2},
+        .SameCount = {3, 3}
+    };
+    DART::ObsRecordMM yet_another_rec{
+        .ChangeCount = {2, 2},
+        .SameCount = {3, 3}
+    };
+    std::vector<uint64_t> test_v{0, 0};
+    REQUIRE(std::ranges::equal(rec.ChangeCount, test_v));
+    REQUIRE(std::ranges::equal(rec.SameCount,   test_v));
+    SECTION("adding two ObsRecordMMs produces correct results"){
+        rec += another_rec;
+        test_v[0] = 2;
+        test_v[1] = 2;
+        REQUIRE(std::ranges::equal(rec.ChangeCount, test_v));
+        test_v[0] = 3;
+        test_v[1] = 3;
+        REQUIRE(std::ranges::equal(rec.SameCount,   test_v));
+        rec += another_rec;
+        test_v[0] = 4;
+        test_v[1] = 4;
+        REQUIRE(std::ranges::equal(rec.ChangeCount, test_v));
+        test_v[0] = 6;
+        test_v[1] = 6;
+        REQUIRE(std::ranges::equal(rec.SameCount,   test_v));
+    }
+    SECTION("can compare two ObsRecordMMs"){
+        REQUIRE(rec != yet_another_rec);
+        REQUIRE(rec != another_rec);
+        REQUIRE(another_rec == yet_another_rec);
+    }
+}
+
+TEST_CASE("ObsRecords can be distributed over the comm network", "[Distributed ObsRecord]"){
+    REQUIRE(reduction_rec.ChangeCount == upcxx::rank_n());
+    REQUIRE(reduction_rec.SameCount   == upcxx::rank_n());
+}
+
+TEST_CASE("ObsRecordMMs can be distributed over the comm network",
+          "[Distributed ObsRecordMM]"){
+    REQUIRE(reduction_rec_mm.ChangeCount[0] == upcxx::rank_n());
+    REQUIRE(reduction_rec_mm.ChangeCount[1] == upcxx::rank_n());
+    REQUIRE(reduction_rec_mm.SameCount[0]   == upcxx::rank_n());
+    REQUIRE(reduction_rec_mm.SameCount[1]   == upcxx::rank_n());
+}
+
+TEST_CASE("PermuteExpr effectively permutes data", "[PermuteExpr]"){
+    RNG rand{1};
+    DART::ExprMap expr_a;
+    DART::ExprMap expr_b;
+    //at this size the chance that any particular vector is unchanged is very low
+    int size = 100;
+    std::vector<double> init_v;
+    for(int i = 0; i < size; i++){
+        init_v.push_back(static_cast<double>(i));
+    }
+    expr_a["key_1"] = init_v;
+    expr_a["key_2"] = init_v;
+    expr_b["key_1"] = init_v;
+    expr_b["key_2"] = init_v;
+    DART::PermuteExpr(expr_a, expr_b, rand);
+    REQUIRE(!std::ranges::equal(expr_a.at("key_1"), init_v));
+    REQUIRE(!std::ranges::equal(expr_a.at("key_2"), init_v));
+    REQUIRE(!std::ranges::equal(expr_b.at("key_1"), init_v));
+    REQUIRE(!std::ranges::equal(expr_b.at("key_2"), init_v));
+
+    auto init_sum  = std::ranges::fold_left(init_v,             0.0, std::plus{});
+    auto key_1_sum = std::ranges::fold_left(expr_a.at("key_1"), 0.0, std::plus{});
+    key_1_sum     += std::ranges::fold_left(expr_b.at("key_1"), 0.0, std::plus{});
+    auto key_2_sum = std::ranges::fold_left(expr_a.at("key_2"), 0.0, std::plus{});
+    key_2_sum     += std::ranges::fold_left(expr_b.at("key_2"), 0.0, std::plus{});
+    init_sum      *= 2.0;
+
+    REQUIRE_THAT(key_1_sum,
+            Catch::Matchers::WithinAbs(init_sum, TEST_EPS));
+    REQUIRE_THAT(key_2_sum,
+            Catch::Matchers::WithinAbs(init_sum, TEST_EPS));
+}
+
+TEST_CASE("PermuteExpr throws correct exceptions", "[PermuteExpr]"){
+    RNG rand{1};
+    DART::ExprMap expr_a;
+    DART::ExprMap expr_b;
+    int size = 4;
+    std::vector<double> init_v;
+    for(int i = 0; i < size; i++){
+        init_v.push_back(static_cast<double>(i));
+    }
+    expr_a["key_1"] = init_v;
+    expr_a["key_2"] = init_v;
+    expr_b["key_3"] = init_v;
+    expr_b["key_4"] = init_v;
+    REQUIRE_THROWS_AS(
+        DART::PermuteExpr(expr_a, expr_b, rand),
+        std::runtime_error
+    );
+}
+
+TEST_CASE("deltas are computed correctly", "[ComputeDeltas]"){
+    using rank_type = upcxx::intrank_t;
+    std::unordered_map<rank_type, StrVec> rank_to_src_nodes;
+    DeltaTable merged_deltas{};
+
+    for(rank_type ri = 0; ri < upcxx::rank_n(); ri++){
+        auto work = [](const DistStrVec& r_src_nodes) -> StrVec {
+            return *r_src_nodes;
+        };
+        StrVec remote_src_nodes = upcxx::rpc(ri, work, src_nodes).wait();
+        for(const auto& src_node : remote_src_nodes){
+            rank_to_src_nodes.insert({ri, remote_src_nodes});
+        }
+    }
+
+    StrVec remote_src_nodes{};
+    for(const auto& [ri, src_nodes] : rank_to_src_nodes){
+        for(const auto& src_node : src_nodes){
+            remote_src_nodes.push_back(src_node);
+        }
+    }
+    StrVec expected_nodes{"A", "B", "C"};
+    REQUIRE(std::ranges::equal(remote_src_nodes, expected_nodes));
+
+    for(rank_type ri = 0; ri < upcxx::rank_n(); ri++){
+        auto work = [](const DistDeltaTable& r_dtables) -> DeltaTable {
+            return *r_dtables;
+        };
+        DeltaTable r_dtables = upcxx::rpc(ri, work, delta_tables).wait();
+        for(const auto& [edge_name, delta] : r_dtables){
+            merged_deltas.insert({edge_name, delta});
+        }
+    }
+    REQUIRE(merged_deltas.contains({"A", "B"}));
+    REQUIRE(merged_deltas.contains({"A", "C"}));
+    REQUIRE(merged_deltas.contains({"B", "C"}));
+    REQUIRE_THAT(
+        merged_deltas.at({"A", "B"}),
+        Catch::Matchers::WithinAbs(
+            1.0,
+            TEST_EPS
+        )
+    );
+    REQUIRE_THAT(
+        merged_deltas.at({"A", "C"}),
+        Catch::Matchers::WithinAbs(
+            2.0,
+            TEST_EPS
+        )
+    );
+    REQUIRE_THAT(
+        merged_deltas.at({"B", "C"}),
+        Catch::Matchers::WithinAbs(
+            3.0,
+            TEST_EPS
+        )
+    );
+
+}

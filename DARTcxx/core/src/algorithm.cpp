@@ -47,6 +47,10 @@ namespace DART {
 
     void PermuteExpr(ExprMap& ExprA, ExprMap& ExprB, RNG& Rand){
         for(auto& [Key, VecA] : ExprA){
+            if(!ExprB.contains(Key)){
+                throw std::runtime_error("cannot permute unless each ExprMap has equivalent keys");
+            }
+
             auto& VecB = ExprB.at(Key);
             size_t nA = VecA.size();
             size_t Total = nA + VecB.size();
