@@ -229,5 +229,43 @@ TEST_CASE("deltas are computed correctly", "[ComputeDeltas]"){
             TEST_EPS
         )
     );
+}
 
+TEST_CASE("BFS finds the correct DAG", "[BFS]"){
+    DART::Network topo{};
+    /*
+     *           C -- 
+     * A -- B -<      > -- E -- F
+     *           D --
+     */
+    topo.AddNode("A");
+    topo.AddNode("B");
+    topo.AddNode("C");
+    topo.AddNode("D");
+    topo.AddNode("E");
+    topo.AddNode("F");
+    topo.AddEdge("A", "B");
+    topo.AddEdge("B", "C");
+    topo.AddEdge("B", "D");
+    topo.AddEdge("C", "E");
+    topo.AddEdge("D", "E");
+    topo.AddEdge("E", "F");
+    DART::DAG prev = BFS(topo, "A");
+    REQUIRE(prev.at("F").size() == 1);
+    REQUIRE(prev.at("F").contains("E"));
+
+    REQUIRE(prev.at("E").size() == 2);
+    REQUIRE(prev.at("E").contains("D"));
+    REQUIRE(prev.at("E").contains("C"));
+
+    REQUIRE(prev.at("C").size() == 1);
+    REQUIRE(prev.at("C").contains("B"));
+
+    REQUIRE(prev.at("D").size() == 1);
+    REQUIRE(prev.at("D").contains("B"));
+
+    REQUIRE(prev.at("B").size() == 1);
+    REQUIRE(prev.at("B").contains("A"));
+
+    REQUIRE(prev.at("A").size() == 0);
 }
