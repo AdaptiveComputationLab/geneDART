@@ -13,6 +13,8 @@ DART::ObsRecord   reduction_rec;
 DART::ObsRecordMM reduction_rec_mm;
 DistStrVec src_nodes;
 DistDeltaTable delta_tables;
+DART::AsyncMap<DART::Edge, DART::ObsRecord> edge_obs;
+std::unordered_map<DART::Edge, DART::ObsRecord> merged_edge_obs;
 
 double TEST_EPS = 1e-8;
 
@@ -20,6 +22,7 @@ int main(int argc, char* argv[]){
     upcxx::init();
     src_nodes = DistStrVec(StrVec{});
     delta_tables = DistDeltaTable(DeltaTable{});
+    merged_edge_obs = std::unordered_map<DART::Edge, DART::ObsRecord>{};
 
     //parallel work to test
     upcxx::barrier();
@@ -27,9 +30,13 @@ int main(int argc, char* argv[]){
     reduction_rec_mm = reduce_obs_records_mm();
     upcxx::barrier();
 
-
     upcxx::barrier();
     (*delta_tables) = test_compute_deltas((*src_nodes));
+    upcxx::barrier();
+
+    upcxx::barrier();
+    DART::BufferedIncrementer<DART::Edge, DART::ObsRecord> buff_inc(edge_obs, 100);
+    merged_edge_obs = test_count_observations(edge_obs, buff_inc);
     upcxx::barrier();
 
     //handle the catch2 session on the root rank
@@ -268,4 +275,13 @@ TEST_CASE("BFS finds the correct DAG", "[BFS]"){
     REQUIRE(prev.at("B").contains("A"));
 
     REQUIRE(prev.at("A").size() == 0);
+}
+
+TEST_CASE("CountObservations produces correct results", "[CountObservations]"){
+    REQUIRE(merged_edge_obs.at({"A", "B"}) == DART::ObsRecord{5, 0});
+    REQUIRE(merged_edge_obs.at({"B", "C"}) == DART::ObsRecord{3, 0});
+    REQUIRE(merged_edge_obs.at({"B", "D"}) == DART::ObsRecord{3, 0});
+    REQUIRE(merged_edge_obs.at({"D", "E"}) == DART::ObsRecord{2, 0});
+    REQUIRE(merged_edge_obs.at({"C", "E"}) == DART::ObsRecord{2, 0});
+    REQUIRE(merged_edge_obs.at({"E", "F"}) == DART::ObsRecord{1, 0});
 }
