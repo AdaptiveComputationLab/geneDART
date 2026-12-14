@@ -6,6 +6,19 @@
 #include "MultiModeApp.hpp"
 #include "options.hpp"
 
+/**
+ * compile time handling of gprof so we generate profile information
+ * based on: https://github.com/BerkeleyLab/upcxx/blob/develop/bench/put_flood.cpp
+ */
+#ifndef USE_GPROF
+    #define USE_GPROF 0
+#endif
+#if USE_GPROF
+    #include <sys/gmon.h>
+    extern char __executable_start;
+    extern char __etext;
+#endif
+
 //TODO move helpers
 void DisplayProgress(double Pct){
     std::cout << "[PROGRESS]: " << Pct << std::endl;
@@ -249,6 +262,17 @@ void WriteEdgeProbs(
 
 int main(int argc, char** argv){
     upcxx::init();
+
+    //compile time setup to allow for gprof use
+    //based on: https://github.com/BerkeleyLab/upcxx/blob/develop/bench/put_flood.cpp
+#if USE_GPROF
+    setenv("GMON_OUT_PREFIX", (std::string("gmon.rank-") + std::to_string(upcxx::rank_me())).c_str(), 1);
+    monstartup(
+        reinterpret_cast<u_long>(&__executable_start),
+        reinterpret_cast<u_long>(&__etext)
+    );
+#endif
+
     Options Opt = GetOptions(argc, argv);
     
     Log1("reading sample definitions from " +
@@ -427,5 +451,13 @@ int main(int argc, char** argv){
     }
 
     upcxx::barrier();
+
+// based on https://github.com/BerkeleyLab/upcxx/blob/develop/bench/put_flood.cpp
+// to enable gprof profiling
+#if USE_GPROF
+    _mcleanup();
+    fflush(0);
+#endif
+
     upcxx::finalize();
 }
