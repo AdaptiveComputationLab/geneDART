@@ -247,41 +247,6 @@ namespace DART {
         );
     }
 
-
-
-    void CentrExpand(const DAG& Prev,
-            const std::string& Current,
-            std::unordered_map<std::string,double>& Result,
-            double& NumPaths){
-        Result[Current] += 1.0;
-        auto PrevNodes = Prev.at(Current);
-        for(const auto& PrevNode : PrevNodes){
-            NumPaths++;
-            CentrExpand(Prev,
-                    PrevNode,
-                    Result,
-                    NumPaths);
-        }
-    }
-    std::unordered_map<std::string, double> ComputeCentrTerm(const DAG& Prev,
-            const std::string& Source,
-            const std::string& Target){
-        if(Prev.find(Source) == Prev.end()){
-            throw std::invalid_argument("DAG did not have Source");
-        }
-        std::unordered_map<std::string, double> Result;
-        if(Prev.find(Target) == Prev.end()){
-            return Result;
-        }
-        double NumPaths = 1.0;
-        CentrExpand(Prev, Target, Result, NumPaths);
-        for(auto& [Node, Centr] : Result){
-            Result[Node] = Result[Node] / NumPaths;
-        }
-
-        return Result;
-    }
-
     void EdgeExpand(const DAG& Prev,
             const std::string& Current,
             std::vector<Edge>& EdgesSeen){
@@ -290,62 +255,6 @@ namespace DART {
             EdgesSeen.emplace_back(Current, PrevNode);
             EdgeExpand(Prev, PrevNode, EdgesSeen);
         }
-    }
-    std::vector<Edge> TraverseAll(const DAG& Prev,
-            const std::string& Target){
-        std::vector<Edge> EdgesSeen;
-        EdgeExpand(Prev, Target, EdgesSeen);
-        return EdgesSeen;
-    }
-
-    
-
-    upcxx::future<> RootExapnd(const DAG& G,
-            const std::string& Current,
-            const std::string& Source,
-            const float& Tau,
-            DART::ObsRecord Update,
-            const std::unordered_map<Edge, float>& DeltaMap,
-            DART::AsyncMap<DART::Edge, DART::ObsRecord>& EdgeObs,
-            RNG& Rand,
-            size_t MaxExpand){
-        upcxx::future<> Fut = upcxx::make_future();
-        if(Current == Source) return Fut;
-        float Delta = 0.0f;
-        if(DeltaMap.find(DART::Edge{Current, Source}) != DeltaMap.end()){
-            Delta = DeltaMap.at(DART::Edge{Current, Source});
-        }
-        if(Delta > Tau){
-            Update.ChangeCount++;
-        } else if(Delta > 0.0) {
-            Update.SameCount++;
-        }
-
-        std::unordered_set<std::string> NextNodes = G.at(Current);
-        size_t SampleSize = std::min(NextNodes.size(), MaxExpand);
-        std::vector<std::string> NextSample = Rand.NodeSample(NextNodes, SampleSize);
-        
-        for(const auto& Next : NextSample){
-            DART::Edge EdgeK(Current, Next);
-            Fut = upcxx::when_all(Fut,EdgeObs.Inc(EdgeK, Update));
-            Fut = upcxx::when_all(Fut,
-                    RootExapnd(G, Next, Source, Tau, Update,
-                        DeltaMap, EdgeObs, Rand, MaxExpand));
-        }
-        return Fut;
-    }
-
-    upcxx::future<> TravFromRoot(const DAG& G,
-            const std::string& Root,
-            const std::string& Source,
-            const float& Tau,
-            const std::unordered_map<Edge, float>& DeltaMap,
-            DART::AsyncMap<DART::Edge, DART::ObsRecord>& EdgeObs,
-            RNG& Rand,
-            size_t MaxExpand){
-        DART::ObsRecord Update{0,0};
-        return RootExapnd(G, Root, Source, Tau, Update,
-                DeltaMap, EdgeObs, Rand, MaxExpand);
     }
 
     void BFSCentrality(const Network& Net,
@@ -391,15 +300,40 @@ namespace DART {
         }
     }
 
+    void CentrStep(const DAG& BFSDag,
+        const std::string& Target,
+        const std::string& Current,
+        const std::unordered_map<std::string, int>& PathsTo,
+        BufferedIncrementer<std::string, double>& BuffInc){
+        if(!BFSDag.contains(Current)) return;
+        double Numer = static_cast<double>(PathsTo.at(Current));
+        double Denom = static_cast<double>(PathsTo.at(Target));
+        double Increment = Numer / Denom;
+        BuffInc.Inc(Current, Increment);
+        for(const auto& Next : BFSDag.at(Current)){
+            CentrStep(
+                BFSDag,
+                Target,
+                Next,
+                PathsTo,
+                BuffInc
+            );
+        }
+    }
+
     void TravCentr(const DAG& BFSDag,
             const std::string& Target,
             const std::unordered_map<std::string, int>& PathsTo,
             BufferedIncrementer<std::string, double>& BuffInc){
-        BuffInc.Inc(Target, static_cast<double>(PathsTo.at(Target)));
-        if(BFSDag.find(Target) == BFSDag.end()) return;
-        for(const auto& Next : BFSDag.at(Target)){
-            TravCentr(BFSDag, Next, PathsTo, BuffInc);
+        if(PathsTo.at(Target) < 1){
+            throw std::runtime_error("need at least one path to a target when computing centrality");
         }
+        CentrStep(
+            BFSDag,
+            Target,
+            Target,
+            PathsTo,
+            BuffInc
+        );
     }
-
 }

@@ -80,36 +80,6 @@ namespace DART {
             const ObsRecordMM& RecordUpdate,
             AsyncMap<Edge, ObsRecordMM>& EdgeObs,
             BufferedIncrementer<Edge, ObsRecordMM>& BuffInc);
-
-
-    /**
-     *@brief traverse a DAG starting from the Target node and record visited edges
-     *@param Prev the input DAG
-     *@param Target the target node
-     *@return Result a std::vector of DART:Edge
-     */
-    std::vector<Edge> TraverseAll(const DAG& Prev,
-            const std::string& Target);
-
-    /**
-     *@brief traverse a DAG (from BFS at the Source) starting from the Target node and compute node centrality
-     *@param Prev the input DAG
-     *@param Source the source node
-     *@param Target the target node
-     *@return an unordered_map (std::string -> double) of running centrality
-     */
-    std::unordered_map<std::string, double> ComputeCentrTerm(const DAG& Prev,
-            const std::string& Source,
-            const std::string& Target);
-    
-    upcxx::future<> TravFromRoot(const DAG& G,
-            const std::string& Root,
-            const std::string& Source,
-            const float& Tau,
-            const std::unordered_map<DART::Edge, float>& DeltaMap,
-            DART::AsyncMap<DART::Edge, DART::ObsRecord>& EdgeObs,
-            RNG& Rand,
-            size_t MaxExpand);
     
     /**
      *@brief compute betweenness centrality using BFS

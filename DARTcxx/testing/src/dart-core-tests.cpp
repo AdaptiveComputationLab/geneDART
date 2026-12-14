@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <print>
 #include <catch2/catch_session.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
@@ -11,10 +12,17 @@
 
 DART::ObsRecord   reduction_rec;
 DART::ObsRecordMM reduction_rec_mm;
+
 DistStrVec src_nodes;
 DistDeltaTable delta_tables;
+
 DART::AsyncMap<DART::Edge, DART::ObsRecord> edge_obs;
 std::unordered_map<DART::Edge, DART::ObsRecord> merged_edge_obs;
+
+DART::AsyncMap<DART::Edge, DART::ObsRecordMM> edge_obs_mm;
+std::unordered_map<DART::Edge, DART::ObsRecordMM> merged_edge_obs_mm;
+
+std::unordered_map<std::string, double> centrality;
 
 double TEST_EPS = 1e-8;
 
@@ -37,6 +45,15 @@ int main(int argc, char* argv[]){
     upcxx::barrier();
     DART::BufferedIncrementer<DART::Edge, DART::ObsRecord> buff_inc(edge_obs, 100);
     merged_edge_obs = test_count_observations(edge_obs, buff_inc);
+    upcxx::barrier();
+
+    upcxx::barrier();
+    DART::BufferedIncrementer<DART::Edge, DART::ObsRecordMM> buff_inc_mm(edge_obs_mm, 100);
+    merged_edge_obs_mm = test_count_observations_mm(edge_obs_mm, buff_inc_mm);
+    upcxx::barrier();
+
+    upcxx::barrier();
+    centrality = test_compute_centr();
     upcxx::barrier();
 
     //handle the catch2 session on the root rank
@@ -284,4 +301,76 @@ TEST_CASE("CountObservations produces correct results", "[CountObservations]"){
     REQUIRE(merged_edge_obs.at({"D", "E"}) == DART::ObsRecord{2, 0});
     REQUIRE(merged_edge_obs.at({"C", "E"}) == DART::ObsRecord{2, 0});
     REQUIRE(merged_edge_obs.at({"E", "F"}) == DART::ObsRecord{1, 0});
+}
+
+TEST_CASE("CountObservationsMM produces correct results", "[CountObservationsMM]"){
+    REQUIRE(merged_edge_obs_mm.at({"A", "B"}) == DART::ObsRecordMM{{5, 5}, {0, 0}});
+    REQUIRE(merged_edge_obs_mm.at({"B", "C"}) == DART::ObsRecordMM{{3, 3}, {0, 0}});
+    REQUIRE(merged_edge_obs_mm.at({"B", "D"}) == DART::ObsRecordMM{{3, 3}, {0, 0}});
+    REQUIRE(merged_edge_obs_mm.at({"D", "E"}) == DART::ObsRecordMM{{2, 2}, {0, 0}});
+    REQUIRE(merged_edge_obs_mm.at({"C", "E"}) == DART::ObsRecordMM{{2, 2}, {0, 0}});
+    REQUIRE(merged_edge_obs_mm.at({"E", "F"}) == DART::ObsRecordMM{{1, 1}, {0, 0}});
+}
+
+TEST_CASE("BFSCentrality counts paths correctly", "[BFSCentrality]"){
+    DART::Network topo{};
+    /*
+     *           C -- 
+     * A -- B -<      > -- E -- F
+     *           D --
+     */
+    topo.AddNode("A");
+    topo.AddNode("B");
+    topo.AddNode("C");
+    topo.AddNode("D");
+    topo.AddNode("E");
+    topo.AddNode("F");
+    topo.AddEdge("A", "B");
+    topo.AddEdge("B", "C");
+    topo.AddEdge("B", "D");
+    topo.AddEdge("C", "E");
+    topo.AddEdge("D", "E");
+    topo.AddEdge("E", "F");
+    std::unordered_map<std::string, int> paths_to{};
+    DART::DAG dag{};
+    DART::BFSCentrality(
+        topo,
+        "A",
+        paths_to,
+        dag
+    );
+    REQUIRE(paths_to.at("A") == 1);
+    REQUIRE(paths_to.at("B") == 1);
+    REQUIRE(paths_to.at("C") == 1);
+    REQUIRE(paths_to.at("D") == 1);
+    REQUIRE(paths_to.at("E") == 2);
+    REQUIRE(paths_to.at("F") == 2);
+}
+
+TEST_CASE("TravCentr produces the correct centrality", "[TravCentr]"){
+//{'A': 5.0, 'B': 9.5, 'C': 7.0, 'D': 7.0, 'E': 9.5, 'F': 5.0}
+    REQUIRE_THAT(
+        centrality.at("A"),
+        Catch::Matchers::WithinAbs(5.0, TEST_EPS)
+    );
+    REQUIRE_THAT(
+        centrality.at("B"),
+        Catch::Matchers::WithinAbs(9.5, TEST_EPS)
+    );
+    REQUIRE_THAT(
+        centrality.at("C"),
+        Catch::Matchers::WithinAbs(7.0, TEST_EPS)
+    );
+    REQUIRE_THAT(
+        centrality.at("D"),
+        Catch::Matchers::WithinAbs(7.0, TEST_EPS)
+    );
+    REQUIRE_THAT(
+        centrality.at("E"),
+        Catch::Matchers::WithinAbs(9.5, TEST_EPS)
+    );
+    REQUIRE_THAT(
+        centrality.at("F"),
+        Catch::Matchers::WithinAbs(5.0, TEST_EPS)
+    );
 }
