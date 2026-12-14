@@ -86,19 +86,7 @@ def main():
 
     SampleNames = sorted(list(AllSampleNames))
     NodeNames = sorted(list(NodeToExpr.keys()))
-    with open(ExprOutPath, "w") as fp:
-        Header = ",".join(SampleNames)
-        fp.write(f"node,{Header}\n")
-        for Node in NodeNames:
-            ExprVec = [str(NodeToExpr[Node][Sample]) for Sample in SampleNames]
-            ExprStr = ",".join(ExprVec)
-            fp.write(f"{Node},{ExprStr}\n")
-
-    with open(SampleDefOutPath, "w") as fp:
-        Header = "SampleName,PhenotypeName,ModeIdx"
-        fp.write(f"{Header}\n")
-        for Sample in SampleNames:
-            fp.write(f"{Sample},{SampleToPheno[Sample]},{SampleToModeIdx[Sample]}\n")
+    NodeSet   = set(NodeNames)
 
     ### write the graph
     Edges = []
@@ -110,6 +98,23 @@ def main():
         fp.write("nodeA,nodeB\n")
         for Edge in Edges:
             fp.write(f"{Edge[0]},{Edge[1]}\n")
+
+    with open(ExprOutPath, "w") as fp:
+        Header = ",".join(SampleNames)
+        fp.write(f"node,{Header}\n")
+        for Node in NodeNames:
+            if Node not in NodeSet:
+                continue
+            ExprVec = [str(NodeToExpr[Node][Sample]) for Sample in SampleNames]
+            ExprStr = ",".join(ExprVec)
+            fp.write(f"{Node},{ExprStr}\n")
+
+    with open(SampleDefOutPath, "w") as fp:
+        Header = "SampleName,PhenotypeName,ModeIdx"
+        fp.write(f"{Header}\n")
+        for Sample in SampleNames:
+            fp.write(f"{Sample},{SampleToPheno[Sample]},{SampleToModeIdx[Sample]}\n")
+
 
 
 if __name__ == "__main__":
