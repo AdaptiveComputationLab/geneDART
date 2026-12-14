@@ -66,3 +66,5 @@ target_link_libraries(scoreDART
     PRIVATE
     "${UPCXX_LIBARIES}"
     dart-core)
+
+add_subdirectory(testing)
