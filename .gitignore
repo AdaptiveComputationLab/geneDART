@@ -12,6 +12,7 @@ STAN/bin/
 ### local data dirs
 **/TestData/
 **/LocalData/
+local/
 
 ### cmake artifacnts
 .cache
