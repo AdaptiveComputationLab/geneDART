@@ -3,8 +3,8 @@
 #include <cassert>
 #include <stdexcept>
 
-bool NodeSetContains(const DART::NodeSet& NSet, const std::string& NodeName){
-    return (NSet.find(NodeName) != NSet.end());
+bool NodeSetContains(const DART::NodeSet& NSet, uint32_t NodeId){
+    return (NSet.find(NodeId) != NSet.end());
 }
 
 void DART::Network::Clear(){
@@ -16,16 +16,16 @@ void DART::Network::Clear(){
     m_Adjacencies.clear();
 }
 
-bool DART::Network::HasNode(const std::string& NodeName) const {
-    if( m_Nodes.find(NodeName) != m_Nodes.end()){
+bool DART::Network::HasNode(uint32_t NodeId) const {
+    if( m_Nodes.find(NodeId) != m_Nodes.end()){
         return true;
     }
     return false;
 }
 
-bool DART::Network::HasEdge(const std::string& NodeAName,
-                            const std::string& NodeBName) const {
-    if(!HasNode(NodeAName) || !HasNode(NodeBName)){
+bool DART::Network::HasEdge(uint32_t NodeAId,
+                            uint32_t NodeBId) const {
+    if(!HasNode(NodeAId) || !HasNode(NodeBId)){
         return false;
     }
 
@@ -35,49 +35,49 @@ bool DART::Network::HasEdge(const std::string& NodeAName,
     assert(NodeSetContains(GetNeighbors(NodeAName), NodeBName) ==
             NodeSetContains(GetNeighbors(NodeBName), NodeAName));
 
-    DART::NodeSet Neighbors = GetNeighbors(NodeAName);
-    if(!NodeSetContains(Neighbors, NodeBName)){
+    DART::NodeSet Neighbors = ViewNeighbors(NodeAId);
+    if(!NodeSetContains(Neighbors, NodeBId)){
         return false;
     }
     return true;
 }
 
-void DART::Network::AddNode(const std::string& NodeName){
-    if(HasNode(NodeName)){
+void DART::Network::AddNode(uint32_t NodeId){
+    if(HasNode(NodeId)){
         throw std::invalid_argument("tried to add duplicate node");
     }
-    m_Nodes.insert(NodeName);
-    m_NodeVector.push_back(NodeName);
-    m_Adjacencies[NodeName] = DART::NodeSet{};
+    m_Nodes.insert(NodeId);
+    m_NodeVector.push_back(NodeId);
+    m_Adjacencies[NodeId] = DART::NodeSet{};
 }
 
-void DART::Network::AddNodeIfMissing(const std::string& NodeName){
-   if(!HasNode(NodeName)){
-       m_Nodes.insert(NodeName);
-       m_NodeVector.push_back(NodeName);
-       m_Adjacencies[NodeName] = DART::NodeSet{};
+void DART::Network::AddNodeIfMissing(uint32_t NodeId){
+   if(!HasNode(NodeId)){
+       m_Nodes.insert(NodeId);
+       m_NodeVector.push_back(NodeId);
+       m_Adjacencies[NodeId] = DART::NodeSet{};
    }
 }
 
-void DART::Network::AddEdge(const std::string& NodeAName,
-                            const std::string& NodeBName){
-    if(!HasNode(NodeAName) || !HasNode(NodeBName)){
+void DART::Network::AddEdge(uint32_t NodeAId,
+                            uint32_t NodeBId){
+    if(!HasNode(NodeAId) || !HasNode(NodeBId)){
         throw std::invalid_argument("tried to add an edge between nonexistent nodes");
     }
-    if(HasEdge(NodeAName, NodeBName)){
+    if(HasEdge(NodeAId, NodeBId)){
         throw std::invalid_argument("tried to add duplicate edge");
     }
 
-    m_Adjacencies[NodeAName].insert(NodeBName);
-    m_Adjacencies[NodeBName].insert(NodeAName);
+    m_Adjacencies[NodeAId].insert(NodeBId);
+    m_Adjacencies[NodeBId].insert(NodeAId);
 }
 
-std::vector<std::string> DART::Network::GetNodeVector() const {
+const std::vector<uint32_t>& DART::Network::ViewNodeVector() const {
     return m_NodeVector;
 }
 
-std::vector<DART::Edge> DART::Network::GetEdgeVector() const {
-    std::vector<DART::Edge> Result;
+std::vector<DART::Edge> DART::Network::BuildEdgeVector() const {
+    std::vector<DART::Edge> Result{};
     for(size_t i = 0; i < m_NodeVector.size(); i++){
         for(size_t j = i+1; j < m_NodeVector.size(); j++){
             if(HasEdge(m_NodeVector[i], m_NodeVector[j]))
@@ -87,15 +87,14 @@ std::vector<DART::Edge> DART::Network::GetEdgeVector() const {
     return Result;
 }
 
-const DART::NodeSet& DART::Network::GetNeighbors(const std::string& NodeName) const {
-    if(!HasNode(NodeName)){
+const DART::NodeSet& DART::Network::ViewNeighbors(uint32_t NodeId) const {
+    if(!HasNode(NodeId)){
         throw std::invalid_argument("tried to get neighbors for a nonexistent node");
     }
-    return m_Adjacencies.at(NodeName);
+    return m_Adjacencies.at(NodeId);
 }
 
 // begin NodeTable functions
-
 const std::vector<std::string>& DART::NodeTable::ViewNodeNames() const {
     return m_NodeNames;
 }

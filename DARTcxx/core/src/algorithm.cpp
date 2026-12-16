@@ -45,13 +45,14 @@ namespace DART {
         return Result;
     }
 
-    void PermuteExpr(ExprMap& ExprA, ExprMap& ExprB, RNG& Rand){
-        for(auto& [Key, VecA] : ExprA){
-            if(!ExprB.contains(Key)){
-                throw std::runtime_error("cannot permute unless each ExprMap has equivalent keys");
-            }
+    void PermuteExpr(ExprData& ExprA, ExprData& ExprB, RNG& Rand){
+        if(ExprA.size() != ExprB.size()){
+            throw std::runtime_error("cannot permute unless each ExprMap has equivalent keys");
+        }
+        for(uint32_t i = 0; i < ExprA.size(); i++){
+            auto& VecA = ExprA[i];
+            auto& VecB = ExprB[i];
 
-            auto& VecB = ExprB.at(Key);
             size_t nA = VecA.size();
             size_t Total = nA + VecB.size();
 
@@ -70,27 +71,31 @@ namespace DART {
         }
     }
 
-    std::unordered_map<Edge, float> ComputeDeltas(const ExprMap& ExprA,
-            const ExprMap& ExprB,
-            const std::vector<std::string>& NodeVector,
-            std::vector<std::string>& LocalSources,
+    std::unordered_map<Edge, float> ComputeDeltas(const ExprData& ExprA,
+            const ExprData& ExprB,
+            const NodeTable& Nodes,
+            std::vector<uint32_t>& LocalSources,
             const bool& Verbose){
 
         std::unordered_map<Edge, float> ResultDeltas;
 
+        // we need to validate
+        // the the user has sent compatible expression tables
+        // with NodeIds that correspond to a NodeTable
+        // so that we can reconstruct things later with the right nodes
+        if(ExprA.size() != ExprB.size()){
+            throw std::invalid_argument("the provided expr data have unequal numbers of nodes");
+        }
+        if(ExprA.size() != Nodes.ViewNodeNames().size()){
+            throw std::invalid_argument("the provided expr data does not have the same nodes as the node table");
+        }
         size_t NumNodes = ExprA.size();
-
-        if(NumNodes != ExprB.size()){
-            throw std::invalid_argument("the provided expression maps have unequal numbers of nodes");
-        }
-        if(NumNodes != NodeVector.size()){
-            throw std::invalid_argument("NumNodes does not match NodeVector size");
-        }
-
-
         LinearDomain Domain(NumNodes);
 
-        for(size_t i = Domain.LocalOffset; i < Domain.LocalSize + Domain.LocalOffset; i++){
+        uint32_t Start = static_cast<uint32_t>(Domain.LocalOffset);
+        uint32_t End =   static_cast<uint32_t>(Domain.LocalOffset + Domain.LocalSize);
+
+        for(uint32_t i = Start; i < End; i++){
             if(upcxx::rank_me() == 0 && Verbose){
                 if(i % 100 == 0){
                     double Progress = static_cast<double>(i);
@@ -99,14 +104,14 @@ namespace DART {
                         100.0 * Progress/Total << std::endl;
                 }
             }
-            LocalSources.push_back(NodeVector[i]);
+            LocalSources.push_back(i);
             for(size_t j = 0; j < Domain.TotalSize; j++){
                 if(i == j) continue;
-                Edge EdgeK(NodeVector[i], NodeVector[j]);
-                float MeanAI = static_cast<float>(VectorMean(ExprA.at(NodeVector[i])));
-                float MeanAJ = static_cast<float>(VectorMean(ExprA.at(NodeVector[j])));
-                float MeanBI = static_cast<float>(VectorMean(ExprB.at(NodeVector[i])));
-                float MeanBJ = static_cast<float>(VectorMean(ExprB.at(NodeVector[j])));
+                Edge EdgeK(i, j);
+                float MeanAI = static_cast<float>(VectorMean(ExprA[i]));
+                float MeanAJ = static_cast<float>(VectorMean(ExprA[j]));
+                float MeanBI = static_cast<float>(VectorMean(ExprB[i]));
+                float MeanBJ = static_cast<float>(VectorMean(ExprB[j]));
 
                 float ChangeA = MeanAI - MeanAJ;
                 float ChangeB = MeanBI - MeanBJ;
@@ -120,29 +125,29 @@ namespace DART {
         return ResultDeltas;
     }
 
-    DAG BFS(const Network& Topology, const std::string& Source){
+    DAG BFS(const Network& Topology, uint32_t Source){
         if(!Topology.HasNode(Source)){
             throw std::invalid_argument("tried to run BFS on non-existent node");
         }
 
         DAG Prev;
-        std::queue<std::string> Frontier;
-        std::unordered_set<std::string> Visited;
-        std::unordered_map<std::string, int> Dist;
+        std::queue<uint32_t> Frontier;
+        std::unordered_set<uint32_t> Visited;
+        std::unordered_map<uint32_t, int> Dist;
 
         Visited.insert(Source);
         Frontier.push(Source);
-        int NodeCount = Topology.GetNodeVector().size();
-        for(const auto& NodeName : Topology.GetNodeVector()){
-            Dist[NodeName] = NodeCount;
-            Prev.insert({NodeName, std::unordered_set<std::string>()});
+        int NodeCount = Topology.ViewNodeVector().size();
+        for(const auto& NodeId : Topology.ViewNodeVector()){
+            Dist[NodeId] = NodeCount;
+            Prev.insert({NodeId, std::unordered_set<uint32_t>()});
         }
         Dist[Source] = 0;
 
         while(!Frontier.empty()){
-            std::string Current = Frontier.front();
+            uint32_t Current = Frontier.front();
             Frontier.pop();
-            std::unordered_set<std::string> Neighbors = Topology.GetNeighbors(Current);
+            std::unordered_set<uint32_t> Neighbors = Topology.ViewNeighbors(Current);
             for(const auto& Nbr : Neighbors){
                 bool Seen = (Visited.find(Nbr) != Visited.end());
                 if(Seen && Dist.at(Nbr) == Dist.at(Current) + 1){
@@ -159,7 +164,7 @@ namespace DART {
         return Prev;
     }
 
-    void ExpandAndInc(const std::string& CurrentNode,
+    void ExpandAndInc(uint32_t CurrentNode,
             const DAG& Prev,
             const ObsRecord& RecordUpdate,
             BufferedIncrementer<Edge, ObsRecord>& BuffInc,
@@ -182,7 +187,7 @@ namespace DART {
     }
 
     void CountObservations(const DAG& Prev,
-            const std::string& Target,
+            uint32_t Target,
             const ObsRecord& RecordUpdate,
             AsyncMap<Edge, ObsRecord>& EdgeObs,
             BufferedIncrementer<Edge,ObsRecord>& BuffInc){
@@ -196,7 +201,7 @@ namespace DART {
     }
 
     void ExpandAndIncMM(
-            const std::string& CurrentNode,
+            uint32_t CurrentNode,
             const DAG& Prev,
             const ObsRecordMM& RecordUpdate,
             BufferedIncrementer<Edge, ObsRecordMM>& BuffInc,
@@ -226,7 +231,7 @@ namespace DART {
 
     void CountObservationsMM(
             const DAG& Prev,
-            const std::string& Target,
+            uint32_t Target,
             const ObsRecordMM& RecordUpdate,
             AsyncMap<Edge, ObsRecordMM>& EdgeObs,
             BufferedIncrementer<Edge, ObsRecordMM>& BuffInc){
@@ -248,7 +253,7 @@ namespace DART {
     }
 
     void EdgeExpand(const DAG& Prev,
-            const std::string& Current,
+            uint32_t Current,
             std::vector<Edge>& EdgesSeen){
         auto PrevNodes = Prev.at(Current);
         for(const auto& PrevNode : PrevNodes){
@@ -258,31 +263,31 @@ namespace DART {
     }
 
     void BFSCentrality(const Network& Net,
-            const std::string& Source,
-            std::unordered_map<std::string, int>& PathsTo,
+            uint32_t Source,
+            std::unordered_map<uint32_t, int>& PathsTo,
             DAG& Prev){
         if(!Net.HasNode(Source)){
             throw std::invalid_argument("tried to run BFS on non-existent node");
         }
 
-        std::queue<std::string> Frontier;
-        std::unordered_set<std::string> Visited;
-        std::unordered_map<std::string, int> Dist;
+        std::queue<uint32_t> Frontier;
+        std::unordered_set<uint32_t> Visited;
+        std::unordered_map<uint32_t, int> Dist;
 
         Visited.insert(Source);
         PathsTo[Source] = 1;
         Frontier.push(Source);
-        int NodeCount = Net.GetNodeVector().size();
-        for(const auto& NodeName : Net.GetNodeVector()){
+        int NodeCount = Net.ViewNodeVector().size();
+        for(const auto& NodeName : Net.ViewNodeVector()){
             Dist[NodeName] = NodeCount;
-            Prev.insert({NodeName, std::unordered_set<std::string>()});
+            Prev.insert({NodeName, std::unordered_set<uint32_t>()});
         }
         Dist[Source] = 0;
 
         while(!Frontier.empty()){
-            std::string Current = Frontier.front();
+            uint32_t Current = Frontier.front();
             Frontier.pop();
-            std::unordered_set<std::string> Neighbors = Net.GetNeighbors(Current);
+            std::unordered_set<uint32_t> Neighbors = Net.ViewNeighbors(Current);
             for(const auto& Nbr : Neighbors){
                 bool Seen = (Visited.find(Nbr) != Visited.end());
                 if(Seen && Dist.at(Nbr) == Dist.at(Current) + 1){
@@ -301,10 +306,10 @@ namespace DART {
     }
 
     void CentrStep(const DAG& BFSDag,
-        const std::string& Target,
-        const std::string& Current,
-        const std::unordered_map<std::string, int>& PathsTo,
-        BufferedIncrementer<std::string, double>& BuffInc){
+        const uint32_t Target,
+        const uint32_t Current,
+        const std::unordered_map<uint32_t, int>& PathsTo,
+        BufferedIncrementer<uint32_t, double>& BuffInc){
         if(!BFSDag.contains(Current)) return;
         double Numer = static_cast<double>(PathsTo.at(Current));
         double Denom = static_cast<double>(PathsTo.at(Target));
@@ -322,9 +327,9 @@ namespace DART {
     }
 
     void TravCentr(const DAG& BFSDag,
-            const std::string& Target,
-            const std::unordered_map<std::string, int>& PathsTo,
-            BufferedIncrementer<std::string, double>& BuffInc){
+            uint32_t Target,
+            const std::unordered_map<uint32_t, int>& PathsTo,
+            BufferedIncrementer<uint32_t, double>& BuffInc){
         if(PathsTo.at(Target) < 1){
             throw std::runtime_error("need at least one path to a target when computing centrality");
         }

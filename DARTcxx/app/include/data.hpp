@@ -2,8 +2,8 @@
 #include <vector>
 #include <string>
 #include <unordered_set>
-#include "networks.hpp"
 #include "algorithm.hpp"
+#include "networks.hpp"
 
 namespace DART {
     typedef std::vector<std::string> CSVRecord;
@@ -16,8 +16,8 @@ namespace DART {
     };
 
     struct ExpressionData {
-        ExprMap ExprA;
-        ExprMap ExprB;
+        std::unordered_map<std::string, std::vector<double>> ExprA;
+        std::unordered_map<std::string, std::vector<double>> ExprB;
     };
 
     struct SampleData {
@@ -28,10 +28,18 @@ namespace DART {
     };
 
     size_t CheckExpressionHeader(const CSVRecord& Header);
+    NodeTable GetNodesFromExprFile(const std::string& FName);
     ExpressionData ReadExpressionFile(const std::string& FName,
             const PhenoLabels& PLabels);
+    void PreprocessExpressionData(
+        const ExpressionData& Data,
+        ExprData& ExprA,
+        ExprData& ExprB,
+        NodeTable& Nodes
+    );
     PhenoLabels ReadPhenoFile(const std::string& FName);
-    Network ReadNetworkFile(const std::string& FName);
+    Network ReadNetworkFile(const std::string& FName,
+                            const NodeTable& Nodes);
 
     /**
      *@brief reads a CSV and stores CSV records

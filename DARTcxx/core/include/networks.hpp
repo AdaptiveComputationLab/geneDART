@@ -28,43 +28,43 @@ namespace DART {
     };
 
     struct Edge {
-        std::string NodeA;
-        std::string NodeB;
+        uint32_t    NodeAId;
+        uint32_t    NodeBId;
         bool operator==(const Edge& other) const{
-            return((NodeA == other.NodeA && NodeB == other.NodeB));
+            return((NodeAId == other.NodeAId && NodeBId == other.NodeBId));
         }
-        Edge(std::string n1, std::string n2){
+        Edge(uint32_t n1, uint32_t n2){
             if(n1 < n2){
-                NodeA = n1;
-                NodeB = n2;
+                NodeAId = n1;
+                NodeBId = n2;
             } else {
-                NodeA = n2;
-                NodeB = n1;
+                NodeAId = n2;
+                NodeBId = n1;
             }
         }
-        UPCXX_SERIALIZED_VALUES(NodeA, NodeB);
+        UPCXX_SERIALIZED_VALUES(NodeAId, NodeBId);
     };
 
-    typedef std::unordered_set<std::string> NodeSet;
-    typedef std::unordered_map<std::string, NodeSet> AdjMap;
+    using NodeSet = std::unordered_set<uint32_t>;
+    using AdjMap  = std::unordered_map<uint32_t, NodeSet>;
 
     class Network {
         public:
             void Clear();
-            bool HasNode(const std::string& NodeName) const;
-            bool HasEdge(const std::string& NodeAName,
-                         const std::string& NodeBName) const;
-            void AddNode(const std::string& NodeName);
-            void AddNodeIfMissing(const std::string& NodeName);
-            void AddEdge(const std::string& NodeAName,
-                         const std::string& NodeBName);
-            std::vector<std::string> GetNodeVector() const;
-            std::vector<Edge> GetEdgeVector() const;
-            const NodeSet& GetNeighbors(const std::string& NodeName) const;
+            bool HasNode(uint32_t NodeId) const;
+            bool HasEdge(uint32_t NodeAId,
+                         uint32_t NodeBId) const;
+            void AddNode(uint32_t NodeId);
+            void AddNodeIfMissing(uint32_t NodeId);
+            void AddEdge(uint32_t NodeAId,
+                         uint32_t NodeBId);
+            const std::vector<uint32_t>& ViewNodeVector() const;
+            std::vector<Edge> BuildEdgeVector() const;
+            const NodeSet& ViewNeighbors(uint32_t NodeId) const;
 
         private:
             NodeSet m_Nodes;
-            std::vector<std::string> m_NodeVector;
+            std::vector<uint32_t> m_NodeVector;
             AdjMap m_Adjacencies;
     };
 
@@ -74,8 +74,8 @@ namespace DART {
 template<>
 struct std::hash<DART::Edge> {
     std::size_t operator()(const DART::Edge& e) const{
-        std::size_t hA = std::hash<std::string>()(e.NodeA);
-        std::size_t hB = std::hash<std::string>()(e.NodeB);
+        std::size_t hA = std::hash<uint32_t>()(e.NodeAId);
+        std::size_t hB = std::hash<uint32_t>()(e.NodeBId);
         return hA ^ (hB << 1);
     }
 };

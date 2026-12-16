@@ -75,12 +75,19 @@ void GDApp::ReadDataFiles(){
     Log1("Reading expression data from " + m_Opt.GetString("expr"));
     m_Expr = DART::ReadExpressionFile(m_Opt.GetString("expr"), m_PLabels);
 
+    DART::PreprocessExpressionData(
+        m_Expr,
+        m_ExprA,
+        m_ExprB,
+        m_Nodes
+    );
+
     Log1("Reading network data from " + m_Opt.GetString("network"));
-    m_Net = DART::ReadNetworkFile(m_Opt.GetString("network"));
+    m_Net = DART::ReadNetworkFile(m_Opt.GetString("network"), m_Nodes);
 
         if(m_Opt.GetBool("Permute")){
         Log1("Permuting expression data");
-        DART::PermuteExpr(m_Expr.ExprA, m_Expr.ExprB, m_RNG);
+        DART::PermuteExpr(m_ExprA, m_ExprB, m_RNG);
     }
 }
 
@@ -91,9 +98,9 @@ void GDApp::ComputeDeltas(){
         NodesWithExpr.push_back(Node);
     }
 
-    m_Deltas = DART::ComputeDeltas(m_Expr.ExprA,
-                                   m_Expr.ExprB,
-                                   NodesWithExpr,
+    m_Deltas = DART::ComputeDeltas(m_ExprA,
+                                   m_ExprB,
+                                   m_Nodes,
                                    m_LocalSources,
                                    true);
 
@@ -102,7 +109,7 @@ void GDApp::ComputeDeltas(){
         DART::WriteMapParallel<DART::Edge, float>(
             DeltasOut,
             m_Deltas,
-            [](const DART::Edge& e) { return e.NodeA + "|" + e.NodeB; },
+            [](const DART::Edge& e) { return std::to_string(e.NodeAId) + "|" + std::to_string(e.NodeBId); },
             [](const float& v) { return std::to_string(v); }
         );
         Log1("wrote deltas to file: " + DeltasOut);
@@ -138,7 +145,12 @@ void GDApp::ObserveEdges(){
 
         DART::DAG PrevDAG;
         if(m_Opt.GetString("DAGdir") != ""){
-            std::string DAGPath = m_Opt.GetString("DAGdir") + "/DAG_" + Source + ".csv";
+            auto LookupOk = m_Nodes.LookupById(Source);
+            if(!LookupOk.has_value()){
+                throw std::runtime_error("could not lookup the node");
+            }
+            auto SourceName = LookupOk.value();
+            std::string DAGPath = m_Opt.GetString("DAGdir") + "/DAG_" + SourceName + ".csv";
             if(FileExists(DAGPath)){
                 PrevDAG = ReadCachedDAG(DAGPath);
             } else {
@@ -176,7 +188,7 @@ void GDApp::ObserveEdges(){
         using KeyT = DART::Edge;
         using ValT = DART::ObsRecord;
         auto StringifyK = [](const KeyT& e){
-            return e.NodeA + "|" + e.NodeB;
+            return std::to_string(e.NodeAId) + "|" + std::to_string(e.NodeBId);
         };
         auto StringifyV = [](const ValT& r){
             return std::to_string(r.ChangeCount) + "|" + std::to_string(r.SameCount);
@@ -227,11 +239,21 @@ DART::DAG GDApp::ReadCachedDAG(std::string FName){
     for(const auto& Record : Records){
         std::string NodeA = Record[0];
         std::string NodeB = Record[1];
-        if(InputDAG.find(NodeA) == InputDAG.end())
-            InputDAG.insert({NodeA, std::unordered_set<std::string>()});
-        if(InputDAG.find(NodeB) == InputDAG.end())
-            InputDAG.insert({NodeB, std::unordered_set<std::string>()});
-        InputDAG.at(NodeA).insert(NodeB);
+        auto LookupOk = m_Nodes.LookupByName(NodeA);
+        if(!LookupOk.has_value()){
+            throw std::runtime_error("could not lookup node");
+        }
+        LookupOk = m_Nodes.LookupByName(NodeB);
+        auto NodeAId = LookupOk.value();
+        if(!LookupOk.has_value()){
+            throw std::runtime_error("could not lookup node");
+        }
+        auto NodeBId = LookupOk.value();
+        if(InputDAG.find(NodeAId) == InputDAG.end())
+            InputDAG.insert({NodeAId, std::unordered_set<uint32_t>()});
+        if(InputDAG.find(NodeBId) == InputDAG.end())
+            InputDAG.insert({NodeBId, std::unordered_set<uint32_t>()});
+        InputDAG.at(NodeAId).insert(NodeBId);
     }
 
     return InputDAG;
@@ -381,8 +403,8 @@ void GDApp::WriteEdgeProbs(){
     std::cout << "[INFO]: Rank " << upcxx::rank_me() << " has " << LocalMap.size() << " edge keys" << std::endl;
     std::ostringstream oss;
     for(const auto& [EdgeK, ORecord] : LocalMap){
-        oss << EdgeK.NodeA << ",";
-        oss << EdgeK.NodeB;
+        oss << EdgeK.NodeAId << ",";
+        oss << EdgeK.NodeBId;
         for(const auto& Sample : m_Samples){
             double Q = CalcQ(Sample.Rho,
                     Sample.Alpha,

@@ -3,7 +3,6 @@
 #include <fstream>
 #include <sstream>
 #include <stdexcept>
-#include <cmath>
 
 bool IsComment(const std::string& Line){
     if(Line.size() == 0) return false;
@@ -76,6 +75,40 @@ namespace DART {
         return Header.size() - 1;
     }
 
+
+    NodeTable GetNodesFromExprFile(const std::string& FName){
+        NodeTable Nodes{};
+        std::vector<CSVRecord> ExprRecords = ReadCSV(FName);
+        size_t NumSamples = CheckExpressionHeader(ExprRecords[0]);
+        if(ExprRecords.size() <= 1){
+            throw std::invalid_argument("expression csv should have data for at least one node");
+        }
+
+        std::unordered_map<size_t, std::string> HeaderMap;
+        for(size_t i = 0; i < ExprRecords[0].size(); i++)
+            HeaderMap.insert({i, ExprRecords[0][i]});
+        ExpressionData Expr;
+
+        for(size_t i = 1; i < ExprRecords.size(); i++){
+            std::string NodeName;
+            for(size_t j = 0; j < ExprRecords[i].size(); j++){
+                if(HeaderMap[j] == "node"){
+                    NodeName = ExprRecords[i][j];
+                    auto InsertOk = Nodes.Insert(NodeName);
+                    if(!InsertOk.has_value()){
+                        throw std::runtime_error("could not insert to NodeTable");
+                    }
+                    continue;
+                }
+            }
+        }
+        auto LockOk = Nodes.Lock();
+        if(!LockOk.has_value()){
+            throw std::runtime_error("could not lock NodeTable");
+        }
+        return Nodes;
+    }
+
     ExpressionData ReadExpressionFile(const std::string& FName,
             const PhenoLabels& PLabels){
         std::vector<CSVRecord> ExprRecords = ReadCSV(FName);
@@ -115,6 +148,35 @@ namespace DART {
         return Expr;
     }
 
+    void PreprocessExpressionData(
+        const ExpressionData &Data,
+        ExprData  &ExprA,
+        ExprData  &ExprB, 
+        NodeTable &Nodes){
+        for(const auto& [Node, ExprVec] : Data.ExprA){
+            if(Data.ExprB.find(Node) == Data.ExprB.end()){
+                throw std::runtime_error("ExprA and ExprB need the same nodes");
+            }
+            auto InsertOk = Nodes.Insert(Node);
+            if(!InsertOk.has_value()){
+                throw std::runtime_error("could not insert node");
+            }
+        }
+        auto LockOk = Nodes.Lock();
+        if(!LockOk.has_value()) {
+            throw std::runtime_error("could not lock NodeTable");
+        }
+        for(uint32_t i = 0; i < Nodes.ViewNodeNames().size(); i++){
+            auto LookupOk = Nodes.LookupById(i);
+            if(!LookupOk.has_value()){
+                throw std::runtime_error("could not lookup node");
+            }
+            std::string NodeName = LookupOk.value();
+            ExprA.push_back(Data.ExprA.at(NodeName));
+            ExprB.push_back(Data.ExprB.at(NodeName));
+        }
+    }
+
     PhenoLabels ReadPhenoFile(const std::string &FName){
         PhenoLabels Labels;
         std::vector<CSVRecord> Records = ReadCSV(FName);
@@ -141,7 +203,8 @@ namespace DART {
         }
     }
 
-    Network ReadNetworkFile(const std::string &FName){
+    Network ReadNetworkFile(const std::string& FName,
+                            const NodeTable&   Nodes){
         Network Net;
         std::vector<CSVRecord> Records = ReadCSV(FName);
         if(Records.size() <= 1){
@@ -152,12 +215,28 @@ namespace DART {
         for(size_t i = 1; i < Records.size(); i++){
             if(Records[i].size() != 2)
                 throw std::invalid_argument("each line in the network file should have exactly two nodes");
-            if(!Net.HasNode(Records[i][0]))
-                Net.AddNode(Records[i][0]);
-            if(!Net.HasNode(Records[i][1]))
-                Net.AddNode(Records[i][1]);
-            if(!Net.HasEdge(Records[i][0], Records[i][1]))
-                Net.AddEdge(Records[i][0], Records[i][1]);
+            std::string NodeAName = Records[i][0];
+            std::string NodeBName = Records[i][1];
+            uint32_t    NodeAId   = 0;
+            uint32_t    NodeBId   = 0;
+            auto LookupOk = Nodes.LookupByName(NodeAName);
+            if(LookupOk.has_value()){
+                NodeAId = LookupOk.value();
+            } else {
+                continue;
+            }
+            LookupOk = Nodes.LookupByName(NodeBName);
+            if(LookupOk.has_value()){
+                NodeBId = LookupOk.value();
+            } else {
+                continue;
+            }
+            if(!Net.HasNode(NodeAId))
+                Net.AddNode(NodeAId);
+            if(!Net.HasNode(NodeBId))
+                Net.AddNode(NodeBId);
+            if(!Net.HasEdge(NodeAId, NodeBId))
+                Net.AddEdge(NodeAId, NodeBId);
         }
 
         return Net;

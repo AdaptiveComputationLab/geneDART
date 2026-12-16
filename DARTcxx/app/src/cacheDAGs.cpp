@@ -13,13 +13,18 @@ int main(int argc, char** argv){
     Opt.AddString("network","n","",
             "path to network file (CSV)",
             true);
+    Opt.AddString("expr","e","",
+            "path to expr file (CSV)",
+            true);
     Opt.AddString("outputDir","o","",
             "path to an output directory to store DAGs",
             true);
     Opt.ParseArgs(argc, argv);
 
-    DART::Network Net = DART::ReadNetworkFile(Opt.GetString("network"));
-    const std::vector<std::string>& NodeVector = Net.GetNodeVector();
+    DART::NodeTable Nodes = DART::GetNodesFromExprFile(Opt.GetString("expr"));
+
+    DART::Network Net = DART::ReadNetworkFile(Opt.GetString("network"), Nodes);
+    const std::vector<uint32_t>& NodeVector = Net.ViewNodeVector();
     size_t TaskCount = NodeVector.size();
     size_t LastProgress = 0;
     DART::AsyncTaskQueue Tasks(0, TaskCount);
@@ -29,7 +34,7 @@ int main(int argc, char** argv){
     while(true){
         size_t MyTask = Tasks.RequestNext().wait();
         if(MyTask >= TaskCount) break;
-        std::string Source = NodeVector[MyTask];
+        uint32_t Source = NodeVector[MyTask];
         if(Root()){
             if(MyTask - LastProgress > 100){
                 double Progress = static_cast<double>(MyTask);
@@ -42,11 +47,26 @@ int main(int argc, char** argv){
         std::vector<DART::CSVRecord> Records;
         Records.push_back(DART::CSVRecord{"nodeA,nodeB"});
         for(const auto& [Node, PrevNodes] : PrevDAG){
+            auto LookupOk = Nodes.LookupById(Node);
+            if(!LookupOk.has_value()){
+                throw std::runtime_error("could not lookup node");
+            }
+            auto NodeName = LookupOk.value();
             for(const auto& PNode : PrevNodes){
-                Records.push_back(DART::CSVRecord({Node, PNode}));
+                LookupOk = Nodes.LookupById(PNode);
+                if(!LookupOk.has_value()){
+                    throw std::runtime_error("could not lookup node");
+                }
+                auto PNodeName = LookupOk.value();
+                Records.push_back(DART::CSVRecord({NodeName, PNodeName}));
             }
         }
-        DART::WriteCSV(Records, Opt.GetString("outputDir") + "/DAG_" + Source + ".csv");
+        auto LookupOk = Nodes.LookupById(Source);
+        if(LookupOk.has_value()){
+            throw std::runtime_error("could not lookup node");
+        }
+        auto SourceName = LookupOk.value();
+        DART::WriteCSV(Records, Opt.GetString("outputDir") + "/DAG_" + SourceName + ".csv");
     }
 
     Tasks.Deactivate();

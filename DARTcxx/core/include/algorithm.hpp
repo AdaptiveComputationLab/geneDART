@@ -6,9 +6,8 @@
 #include <unordered_set>
 
 namespace DART {
-    typedef std::unordered_map<std::string, std::vector<double>> ExprMap;
-    typedef std::unordered_map<std::string, std::unordered_set<std::string>> DAG;
-
+    using ExprData = std::vector<std::vector<double>>;
+    using DAG      = std::unordered_map<uint32_t, std::unordered_set<uint32_t>>;
 
     struct ObsRecord{
         uint64_t ChangeCount;
@@ -34,65 +33,39 @@ namespace DART {
         UPCXX_SERIALIZED_FIELDS(ChangeCount, SameCount)
     };
 
-    //Permutes the ExprData in place
-    void PermuteExpr(ExprMap& ExprA, ExprMap& ExprB, RNG& Rand);
+    //Permutes the ExprData in place so we can do permutation testing
+    void PermuteExpr(ExprData& ExprA, ExprData& ExprB, RNG& Rand);
 
-    /**
-     *@brief compute the deltas of all node pairs given their expression vectors
-     *@param Deltas a ref to AsyncMap<Edge, float> a map of edges -> delta as an AsyncMap<Edge, float>
-     *@param ExprA a map of nodename -> expr vector
-     *@param ExprB a map of nodename -> expr vector
-     *@param LocalSources a vector passed by ref of node names
-     *@param Verbose set to true to print progress from rank 0
-     *@return std::unordered_map<Edge, float> map of local deltas
-     */
-    std::unordered_map<Edge, float> ComputeDeltas(const ExprMap& ExprA,
-                                          const ExprMap& ExprB,
-                                          const std::vector<std::string>& NodeVector,
-                                          std::vector<std::string>& LocalSources,
+    std::unordered_map<Edge, float> ComputeDeltas(const ExprData& ExprA,
+                                          const ExprData& ExprB,
+                                          const NodeTable& Nodes,
+                                          std::vector<uint32_t>& LocalSources,
                                           const bool& Verbose);
 
-    /**
-     *@brief perform BFS on the input topology starting from the source node
-     *@param Topology a network
-     *@param Source the name of the node where the BFS starts
-     *@return a DAG containing all the shortest paths from source to reachable targets
-     */
-    DAG BFS(const Network& Topology, const std::string& Source);
+    DAG BFS(const Network& Topology, uint32_t Source);
 
-    /**
-     *@brief traverse a DAG starting from the Target node and accumulate edge observations
-     *@param Prev the input DAG
-     *@param Target the target node
-     *@param RecordUpdate the ObsRecord used for accumulating on edges
-     *@param EdgeObs the AsyncMap of edge -> observation records (passed by ref)
-     *@param BuffInc the BufferedIncrementer of edge -> observation records (passed by ref)
-     */
     void CountObservations(const DAG& Prev,
-            const std::string& Target,
+            uint32_t Target,
             const ObsRecord& RecordUpdate,
             AsyncMap<Edge, ObsRecord>& EdgeObs,
             BufferedIncrementer<Edge, ObsRecord>& BuffInc);
 
     void CountObservationsMM(
             const DAG& Prev,
-            const std::string& Target,
+            uint32_t Target,
             const ObsRecordMM& RecordUpdate,
             AsyncMap<Edge, ObsRecordMM>& EdgeObs,
             BufferedIncrementer<Edge, ObsRecordMM>& BuffInc);
     
-    /**
-     *@brief compute betweenness centrality using BFS
-     */
     void BFSCentrality(const Network& Net,
-            const std::string& Source,
-            std::unordered_map<std::string, int>& PathsTo,
+            uint32_t Source,
+            std::unordered_map<uint32_t, int>& PathsTo,
             DAG& Prev);
 
     void TravCentr(const DAG& BFSDag,
-            const std::string& Target,
-            const std::unordered_map<std::string, int>& PathsTo,
-            BufferedIncrementer<std::string, double>& BuffInc);
+            uint32_t Target,
+            const std::unordered_map<uint32_t, int>& PathsTo,
+            BufferedIncrementer<uint32_t, double>& BuffInc);
 }
 
 //std specialization hash functions
