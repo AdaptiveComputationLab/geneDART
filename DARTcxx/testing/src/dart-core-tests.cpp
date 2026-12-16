@@ -374,3 +374,74 @@ TEST_CASE("TravCentr produces the correct centrality", "[TravCentr]"){
         Catch::Matchers::WithinAbs(5.0, TEST_EPS)
     );
 }
+
+TEST_CASE("NodeTable behaves correctly", "[NodeTable]"){
+    DART::NodeTable NTable{};
+    std::vector<std::string> Nodes{"A", "B", "C", "D", "E"};
+    std::expected<bool, DART::NtError> InsertOk;
+    for(const auto& NodeName : Nodes){
+        InsertOk = NTable.Insert(NodeName);
+        REQUIRE(InsertOk.has_value());
+    }
+
+    SECTION("inserting duplicates results in the expected error"){
+        InsertOk = NTable.Insert("A");
+        REQUIRE(!InsertOk.has_value());
+        REQUIRE(InsertOk.error() == DART::NtError::DUPLICATE);
+    }
+
+    SECTION("state is correct before lock"){
+        auto Names = NTable.ViewNodeNames();
+        REQUIRE(Names.size() == Nodes.size());
+        auto LookupIdOk   = NTable.LookupById(0);
+        auto LookupNameOk = NTable.LookupByName("A");
+        REQUIRE(!LookupIdOk.has_value());
+        REQUIRE(LookupIdOk.error() == DART::NtError::UNLOCKED);
+        REQUIRE(!LookupNameOk.has_value());
+        REQUIRE(LookupNameOk.error() == DART::NtError::UNLOCKED);
+    }
+
+    SECTION("state is correct after lock"){
+        //can lock and is now sorted
+        auto LockOk = NTable.Lock();
+        REQUIRE(LockOk.has_value());
+        auto Names = NTable.ViewNodeNames();
+        REQUIRE(Names.size() == Nodes.size());
+        REQUIRE(std::ranges::is_sorted(Names));
+
+        //can look up all the nodes by Name
+        uint32_t Idx = 0;
+        for(const auto& Name : Nodes){
+            auto LookupNameOk = NTable.LookupByName(Name);
+            REQUIRE(LookupNameOk.has_value());
+            REQUIRE(LookupNameOk.value() == Idx);
+            Idx++;
+        }
+
+        //can look up all the nodes by ID
+        for(uint32_t i = 0; i < Nodes.size(); i++){
+            auto LookupIdOk = NTable.LookupById(i);
+            REQUIRE(LookupIdOk.has_value());
+            REQUIRE(LookupIdOk.value() == Nodes[i]);
+        }
+
+        //missing nodes by name or id
+        auto LookupNameOk = NTable.LookupByName("F");
+        auto LookupIdOk   = NTable.LookupById(5);
+        REQUIRE(!LookupNameOk.has_value());
+        REQUIRE(LookupNameOk.error() == DART::NtError::MISSING);
+        REQUIRE(!LookupIdOk.has_value());
+        REQUIRE(LookupIdOk.error() == DART::NtError::MISSING);
+
+        //cant insert after lock
+        InsertOk = NTable.Insert("F");
+        REQUIRE(!InsertOk.has_value());
+        REQUIRE(InsertOk.error() == DART::NtError::LOCKED);
+
+        // cant relock
+        LockOk = NTable.Lock();
+        REQUIRE(!LockOk.has_value());
+        REQUIRE(LockOk.error() == DART::NtError::LOCKED);
+
+    }
+}

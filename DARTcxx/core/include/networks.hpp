@@ -4,8 +4,29 @@
 #include <upcxx/upcxx.hpp>
 #include <unordered_map>
 #include <unordered_set>
+#include <expected>
 
 namespace DART {
+
+    enum class NtError {
+        UNLOCKED,
+        LOCKED,
+        DUPLICATE,
+        MISSING
+    };
+    class NodeTable {
+        public:
+        const std::vector<std::string>&     ViewNodeNames() const;
+        std::expected<uint32_t, NtError>    LookupByName(const std::string& NodeName) const;
+        std::expected<std::string, NtError> LookupById(uint32_t NodeId) const;
+        std::expected<bool, NtError>        Insert(const std::string& NodeName);
+        std::expected<bool, NtError>        Lock();
+        private:
+        bool                                      m_Locked;
+        std::vector<std::string>                  m_NodeNames;
+        std::unordered_map<std::string, uint32_t> m_NameToId;
+    };
+
     struct Edge {
         std::string NodeA;
         std::string NodeB;

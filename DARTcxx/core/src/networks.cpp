@@ -1,4 +1,5 @@
 #include "networks.hpp"
+#include <ranges>
 #include <cassert>
 #include <stdexcept>
 
@@ -92,3 +93,55 @@ const DART::NodeSet& DART::Network::GetNeighbors(const std::string& NodeName) co
     }
     return m_Adjacencies.at(NodeName);
 }
+
+// begin NodeTable functions
+
+const std::vector<std::string>& DART::NodeTable::ViewNodeNames() const {
+    return m_NodeNames;
+}
+std::expected<uint32_t, DART::NtError> DART::NodeTable::LookupByName(
+    const std::string& NodeName) const {
+    if(!m_Locked){
+        return std::unexpected(DART::NtError::UNLOCKED);
+    }
+    if(m_NameToId.find(NodeName) == m_NameToId.end()){
+        return std::unexpected(DART::NtError::MISSING);
+    }
+    return m_NameToId.at(NodeName);
+}
+std::expected<std::string, DART::NtError> DART::NodeTable::LookupById(
+    uint32_t Id) const {
+    if(!m_Locked){
+        return std::unexpected(DART::NtError::UNLOCKED);
+    }
+    if(m_NodeNames.size() <= Id){
+        return std::unexpected(DART::NtError::MISSING);
+    }
+    return m_NodeNames[Id];
+}
+std::expected<bool, DART::NtError> DART::NodeTable::Insert(const std::string& NodeName){
+    if(m_Locked){
+        return std::unexpected(DART::NtError::LOCKED);
+    }
+    if(m_NameToId.find(NodeName) != m_NameToId.end()){
+        return std::unexpected(DART::NtError::DUPLICATE);
+    }
+    m_NodeNames.push_back(NodeName);
+    m_NameToId.insert({NodeName, 0});
+    return true;
+}
+std::expected<bool, DART::NtError> DART::NodeTable::Lock(){
+    if(m_Locked){
+        return std::unexpected(DART::NtError::LOCKED);
+    }
+
+    std::ranges::sort(m_NodeNames);
+    for(const auto& [Idx, Name] : std::ranges::views::enumerate(m_NodeNames)){
+        m_NameToId[Name] = Idx;
+    }
+
+    m_Locked = true;
+    return m_Locked;
+}
+
+// end   NodeTable functions
