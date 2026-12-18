@@ -3,6 +3,7 @@
 #include <fstream>
 #include <sstream>
 #include <stdexcept>
+#include <ranges>
 
 bool IsComment(const std::string& Line){
     if(Line.size() == 0) return false;
@@ -62,6 +63,11 @@ namespace DART {
             throw std::invalid_argument("cannot write to file at " + FName);
         }
         File << Data;
+    }
+
+    bool FileExists(const std::string& filepath){
+        std::ifstream f(filepath.c_str());
+        return f.good();
     }
 
     size_t CheckExpressionHeader(const DART::CSVRecord& Header){
@@ -203,20 +209,120 @@ namespace DART {
         }
     }
 
-    Network ReadNetworkFile(const std::string& FName,
-                            const NodeTable&   Nodes){
-        Network Net;
-        std::vector<CSVRecord> Records = ReadCSV(FName);
-        if(Records.size() <= 1){
-            throw std::invalid_argument("network file should have at least one edge");
+    std::optional<Error> ValidateExprRecs(const std::vector<CSVRecord>& Data){
+        if(Data.size() < 2) {
+            return Error{ErrorType::DATA, "not enough rows in expr data"};
         }
-        CheckNetworkHeader(Records[0]);
+        auto HeaderSize = Data[0].size();
+        if(HeaderSize < 3){
+            return Error{ErrorType::DATA, "not enough cols in expr data"};
+        }
+        size_t NodeKeyCount = 0;
+        for(const auto& Key : Data[0]){
+            if(Key == "node") NodeKeyCount++;
+        }
+        if(NodeKeyCount != 1){
+            return Error{ErrorType::DATA, "expr data missing node column"};
+        }
+        for(const auto& Row : Data | std::views::drop(1)){
+            if(Row.size() != HeaderSize){
+                return Error{ErrorType::DATA, "expr data malformed csv"};
+            }
+        }
+        return {};
+    }
 
-        for(size_t i = 1; i < Records.size(); i++){
-            if(Records[i].size() != 2)
-                throw std::invalid_argument("each line in the network file should have exactly two nodes");
-            std::string NodeAName = Records[i][0];
-            std::string NodeBName = Records[i][1];
+    std::optional<Error> ValidateNetRecs(const std::vector<CSVRecord>& Data){
+        if(Data.size() < 2){
+            return Error{ErrorType::DATA, "not enough edges in net csv"};
+        }
+        auto HeaderSize = Data[0].size();
+        if(HeaderSize != 2){
+            return Error{ErrorType::DATA, "net csv has bad header (needs nodeA,nodeB)"};
+        }
+        size_t NodeAKeyCount = 0;
+        size_t NodeBKeyCount = 0;
+        for(const auto&  Key : Data[0]){
+            if(Key == "nodeA") NodeAKeyCount++;
+            else if(Key == "nodeB") NodeBKeyCount++;
+        }
+        if(NodeAKeyCount != 1 && NodeBKeyCount != 1){
+            return Error{ErrorType::DATA, "net csv has bad header (needs nodeA,nodeB)"};
+        }
+        for(const auto& Row : Data | std::views::drop(1)){
+            if(Row.size() != 2){
+                return Error{ErrorType::DATA, "net data malformed csv"};
+            }
+        }
+        return {};
+    }
+
+    std::expected<NodeTable, Error> BuildNodeTable(
+        const std::vector<CSVRecord>& ExprRecords,
+        const std::vector<CSVRecord>& NetRecords){
+        std::set<std::string> ExprNodes;
+        std::set<std::string> NetNodes;
+        std::set<std::string> Intersection;
+        NodeTable Result{};
+
+        auto ExprErr = ValidateExprRecs(ExprRecords);
+        if(ExprErr.has_value()){
+            return std::unexpected(ExprErr.value());
+        }
+
+        auto NetErr = ValidateNetRecs(NetRecords);
+        if(NetErr.has_value()){
+            return std::unexpected(NetErr.value());
+        }
+
+        size_t NodeIdx = 0;
+        for(NodeIdx = 0; NodeIdx < ExprRecords[0].size(); NodeIdx++){
+            if(ExprRecords[0][NodeIdx] == "node"){
+                break;
+            }
+        }
+        for(const auto& Rec : ExprRecords | std::views::drop(1)){
+            const auto& NodeName = Rec[NodeIdx];
+            ExprNodes.insert(NodeName);
+        }
+        for(const auto& Rec : NetRecords | std::views::drop(1)){
+            const auto& NodeA = Rec[0];
+            const auto& NodeB = Rec[1];
+            NetNodes.insert(NodeA);
+            NetNodes.insert(NodeB);
+        }
+        std::ranges::set_intersection(
+            ExprNodes,
+            NetNodes,
+            std::inserter(Intersection, Intersection.end())
+        );
+
+        for(const auto& NodeName : Intersection){
+            auto NTError = Result.Insert(NodeName);
+            if(NTError.has_value()){
+                return std::unexpected(NTError.value());
+            }
+        }
+
+        auto NTError = Result.Lock();
+        if(NTError.has_value()){
+            return std::unexpected(NTError.value());
+        }
+
+        return Result;
+    }
+
+    std::expected<Network, Error> ParseNetwork(
+        const std::vector<CSVRecord>& NetRecs,
+        const NodeTable&   Nodes){
+        auto Err = ValidateNetRecs(NetRecs);
+        if(Err.has_value()){
+            return std::unexpected(Err.value());
+        }
+        Network Net;
+        for(size_t i = 1; i < NetRecs.size(); i++){
+            std::string NodeAName = NetRecs[i][0];
+            std::string NodeBName = NetRecs[i][1];
             uint32_t    NodeAId   = 0;
             uint32_t    NodeBId   = 0;
             auto LookupOk = Nodes.LookupByName(NodeAName);
@@ -241,4 +347,5 @@ namespace DART {
 
         return Net;
     }
+
 }

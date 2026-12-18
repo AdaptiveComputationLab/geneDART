@@ -4,28 +4,30 @@
 #include <unordered_set>
 #include "algorithm.hpp"
 #include "networks.hpp"
+#include "darterror.hpp"
 
 namespace DART {
-    typedef std::vector<std::string> CSVRecord;
 
+    using CSVRecord = std::vector<std::string>;
     using CsvElem = std::unordered_map<std::string, std::string>;
 
     struct PhenoLabels {
         std::unordered_set<std::string> LabelsA;
         std::unordered_set<std::string> LabelsB;
     };
-
     struct ExpressionData {
         std::unordered_map<std::string, std::vector<double>> ExprA;
         std::unordered_map<std::string, std::vector<double>> ExprB;
     };
-
     struct SampleData {
         double Alpha;
         double Beta;
         double Rho;
         SampleData(double Alpha, double Beta, double Rho);
     };
+
+
+    bool FileExists(const std::string& filepath);
 
     size_t CheckExpressionHeader(const CSVRecord& Header);
     NodeTable GetNodesFromExprFile(const std::string& FName);
@@ -38,8 +40,10 @@ namespace DART {
         NodeTable& Nodes
     );
     PhenoLabels ReadPhenoFile(const std::string& FName);
-    Network ReadNetworkFile(const std::string& FName,
-                            const NodeTable& Nodes);
+    std::expected<Network, Error> ParseNetwork(
+        const std::vector<CSVRecord>& NetRecs,
+        const NodeTable& Nodes
+    );
 
     /**
      *@brief reads a CSV and stores CSV records
@@ -59,4 +63,10 @@ namespace DART {
      *@param FName string for path to output file
      */
     void WriteString(std::string Data, std::string FName);
+
+    std::optional<Error> ValidateExprRecs(const std::vector<CSVRecord>& Data);
+    std::expected<NodeTable, Error> BuildNodeTable(
+        const std::vector<CSVRecord>& ExprRecords,
+        const std::vector<CSVRecord>& NetRecords
+    );
 }

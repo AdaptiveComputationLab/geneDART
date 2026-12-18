@@ -13,7 +13,7 @@
 DART::ObsRecord   reduction_rec;
 DART::ObsRecordMM reduction_rec_mm;
 
-DistStrVec src_nodes;
+DistNodeVec src_nodes;
 DistDeltaTable delta_tables;
 
 DART::AsyncMap<DART::Edge, DART::ObsRecord> edge_obs;
@@ -22,13 +22,29 @@ std::unordered_map<DART::Edge, DART::ObsRecord> merged_edge_obs;
 DART::AsyncMap<DART::Edge, DART::ObsRecordMM> edge_obs_mm;
 std::unordered_map<DART::Edge, DART::ObsRecordMM> merged_edge_obs_mm;
 
-std::unordered_map<std::string, double> centrality;
+std::unordered_map<uint32_t, double> centrality;
 
 double TEST_EPS = 1e-8;
 
+void Die(DART::Error Err){
+    std::string tag = "[UNKNOWN]";
+    switch (Err.EType) {
+        case DART::ErrorType::DATA:
+            tag = "[DATA]";
+            break;
+        case DART::ErrorType::NODETABLE:
+            tag = "[NODETABLE]";
+            break;
+        default:
+            break;
+    }
+    std::println(stderr, "exiting due to {} error", tag);
+    std::exit(1);
+}
+
 int main(int argc, char* argv[]){
     upcxx::init();
-    src_nodes = DistStrVec(StrVec{});
+    src_nodes = DistNodeVec(NodeVec{});
     delta_tables = DistDeltaTable(DeltaTable{});
     merged_edge_obs = std::unordered_map<DART::Edge, DART::ObsRecord>{};
 
@@ -39,7 +55,11 @@ int main(int argc, char* argv[]){
     upcxx::barrier();
 
     upcxx::barrier();
-    (*delta_tables) = test_compute_deltas((*src_nodes));
+    auto DeltasOk = test_compute_deltas((*src_nodes));
+    if(!DeltasOk.has_value()){
+        Die(DeltasOk.error());
+    }
+    (*delta_tables) = DeltasOk.value();
     upcxx::barrier();
 
     upcxx::barrier();
@@ -146,29 +166,29 @@ TEST_CASE("ObsRecordMMs can be distributed over the comm network",
 
 TEST_CASE("PermuteExpr effectively permutes data", "[PermuteExpr]"){
     RNG rand{1};
-    DART::ExprMap expr_a;
-    DART::ExprMap expr_b;
+    DART::ExprData expr_a;
+    DART::ExprData expr_b;
     //at this size the chance that any particular vector is unchanged is very low
     int size = 100;
     std::vector<double> init_v;
     for(int i = 0; i < size; i++){
         init_v.push_back(static_cast<double>(i));
     }
-    expr_a["key_1"] = init_v;
-    expr_a["key_2"] = init_v;
-    expr_b["key_1"] = init_v;
-    expr_b["key_2"] = init_v;
+    expr_a.push_back(init_v);
+    expr_a.push_back(init_v);
+    expr_b.push_back(init_v);
+    expr_b.push_back(init_v);
     DART::PermuteExpr(expr_a, expr_b, rand);
-    REQUIRE(!std::ranges::equal(expr_a.at("key_1"), init_v));
-    REQUIRE(!std::ranges::equal(expr_a.at("key_2"), init_v));
-    REQUIRE(!std::ranges::equal(expr_b.at("key_1"), init_v));
-    REQUIRE(!std::ranges::equal(expr_b.at("key_2"), init_v));
+    REQUIRE(!std::ranges::equal(expr_a[0], init_v));
+    REQUIRE(!std::ranges::equal(expr_a[1], init_v));
+    REQUIRE(!std::ranges::equal(expr_b[0], init_v));
+    REQUIRE(!std::ranges::equal(expr_b[1], init_v));
 
-    auto init_sum  = std::ranges::fold_left(init_v,             0.0, std::plus{});
-    auto key_1_sum = std::ranges::fold_left(expr_a.at("key_1"), 0.0, std::plus{});
-    key_1_sum     += std::ranges::fold_left(expr_b.at("key_1"), 0.0, std::plus{});
-    auto key_2_sum = std::ranges::fold_left(expr_a.at("key_2"), 0.0, std::plus{});
-    key_2_sum     += std::ranges::fold_left(expr_b.at("key_2"), 0.0, std::plus{});
+    auto init_sum  = std::ranges::fold_left(init_v,    0.0, std::plus{});
+    auto key_1_sum = std::ranges::fold_left(expr_a[0], 0.0, std::plus{});
+    key_1_sum     += std::ranges::fold_left(expr_b[0], 0.0, std::plus{});
+    auto key_2_sum = std::ranges::fold_left(expr_a[1], 0.0, std::plus{});
+    key_2_sum     += std::ranges::fold_left(expr_b[1], 0.0, std::plus{});
     init_sum      *= 2.0;
 
     REQUIRE_THAT(key_1_sum,
@@ -179,17 +199,17 @@ TEST_CASE("PermuteExpr effectively permutes data", "[PermuteExpr]"){
 
 TEST_CASE("PermuteExpr throws correct exceptions", "[PermuteExpr]"){
     RNG rand{1};
-    DART::ExprMap expr_a;
-    DART::ExprMap expr_b;
+    DART::ExprData expr_a;
+    DART::ExprData expr_b;
     int size = 4;
     std::vector<double> init_v;
     for(int i = 0; i < size; i++){
         init_v.push_back(static_cast<double>(i));
     }
-    expr_a["key_1"] = init_v;
-    expr_a["key_2"] = init_v;
-    expr_b["key_3"] = init_v;
-    expr_b["key_4"] = init_v;
+    expr_a.push_back(init_v);
+    expr_a.push_back(init_v);
+    expr_b.push_back(init_v);
+    expr_b.push_back(init_v);
     REQUIRE_THROWS_AS(
         DART::PermuteExpr(expr_a, expr_b, rand),
         std::runtime_error
@@ -198,26 +218,27 @@ TEST_CASE("PermuteExpr throws correct exceptions", "[PermuteExpr]"){
 
 TEST_CASE("deltas are computed correctly", "[ComputeDeltas]"){
     using rank_type = upcxx::intrank_t;
-    std::unordered_map<rank_type, StrVec> rank_to_src_nodes;
+    using NodeIdVec = std::vector<uint32_t>;
+    std::unordered_map<rank_type, NodeIdVec> rank_to_src_nodes;
     DeltaTable merged_deltas{};
 
     for(rank_type ri = 0; ri < upcxx::rank_n(); ri++){
-        auto work = [](const DistStrVec& r_src_nodes) -> StrVec {
+        auto work = [](const DistNodeVec& r_src_nodes) -> NodeVec {
             return *r_src_nodes;
         };
-        StrVec remote_src_nodes = upcxx::rpc(ri, work, src_nodes).wait();
+        NodeVec remote_src_nodes = upcxx::rpc(ri, work, src_nodes).wait();
         for(const auto& src_node : remote_src_nodes){
             rank_to_src_nodes.insert({ri, remote_src_nodes});
         }
     }
 
-    StrVec remote_src_nodes{};
+    NodeVec remote_src_nodes{};
     for(const auto& [ri, src_nodes] : rank_to_src_nodes){
         for(const auto& src_node : src_nodes){
             remote_src_nodes.push_back(src_node);
         }
     }
-    StrVec expected_nodes{"A", "B", "C"};
+    NodeVec expected_nodes{0, 1, 2};
     REQUIRE(std::ranges::equal(remote_src_nodes, expected_nodes));
 
     for(rank_type ri = 0; ri < upcxx::rank_n(); ri++){
@@ -229,25 +250,25 @@ TEST_CASE("deltas are computed correctly", "[ComputeDeltas]"){
             merged_deltas.insert({edge_name, delta});
         }
     }
-    REQUIRE(merged_deltas.contains({"A", "B"}));
-    REQUIRE(merged_deltas.contains({"A", "C"}));
-    REQUIRE(merged_deltas.contains({"B", "C"}));
+    REQUIRE(merged_deltas.contains({0, 1}));
+    REQUIRE(merged_deltas.contains({0, 2}));
+    REQUIRE(merged_deltas.contains({1, 2}));
     REQUIRE_THAT(
-        merged_deltas.at({"A", "B"}),
+        merged_deltas.at({0, 1}),
         Catch::Matchers::WithinAbs(
             1.0,
             TEST_EPS
         )
     );
     REQUIRE_THAT(
-        merged_deltas.at({"A", "C"}),
+        merged_deltas.at({0, 2}),
         Catch::Matchers::WithinAbs(
             2.0,
             TEST_EPS
         )
     );
     REQUIRE_THAT(
-        merged_deltas.at({"B", "C"}),
+        merged_deltas.at({1, 2}),
         Catch::Matchers::WithinAbs(
             3.0,
             TEST_EPS
@@ -262,54 +283,59 @@ TEST_CASE("BFS finds the correct DAG", "[BFS]"){
      * A -- B -<      > -- E -- F
      *           D --
      */
-    topo.AddNode("A");
-    topo.AddNode("B");
-    topo.AddNode("C");
-    topo.AddNode("D");
-    topo.AddNode("E");
-    topo.AddNode("F");
-    topo.AddEdge("A", "B");
-    topo.AddEdge("B", "C");
-    topo.AddEdge("B", "D");
-    topo.AddEdge("C", "E");
-    topo.AddEdge("D", "E");
-    topo.AddEdge("E", "F");
-    DART::DAG prev = BFS(topo, "A");
-    REQUIRE(prev.at("F").size() == 1);
-    REQUIRE(prev.at("F").contains("E"));
+    /*
+     *           2 -- 
+     * 0 -- 1 -<      > -- 4 -- 5
+     *           3 --
+     */
+    topo.AddNode(0);
+    topo.AddNode(1);
+    topo.AddNode(2);
+    topo.AddNode(3);
+    topo.AddNode(4);
+    topo.AddNode(5);
+    topo.AddEdge(0, 1);
+    topo.AddEdge(1, 2);
+    topo.AddEdge(1, 3);
+    topo.AddEdge(2, 4);
+    topo.AddEdge(3, 4);
+    topo.AddEdge(4, 5);
+    DART::DAG prev = BFS(topo, 0);
+    REQUIRE(prev.at(5).size() == 1);
+    REQUIRE(prev.at(5).contains(4));
 
-    REQUIRE(prev.at("E").size() == 2);
-    REQUIRE(prev.at("E").contains("D"));
-    REQUIRE(prev.at("E").contains("C"));
+    REQUIRE(prev.at(4).size() == 2);
+    REQUIRE(prev.at(4).contains(3));
+    REQUIRE(prev.at(4).contains(2));
 
-    REQUIRE(prev.at("C").size() == 1);
-    REQUIRE(prev.at("C").contains("B"));
+    REQUIRE(prev.at(2).size() == 1);
+    REQUIRE(prev.at(2).contains(1));
 
-    REQUIRE(prev.at("D").size() == 1);
-    REQUIRE(prev.at("D").contains("B"));
+    REQUIRE(prev.at(3).size() == 1);
+    REQUIRE(prev.at(3).contains(1));
 
-    REQUIRE(prev.at("B").size() == 1);
-    REQUIRE(prev.at("B").contains("A"));
+    REQUIRE(prev.at(1).size() == 1);
+    REQUIRE(prev.at(1).contains(0));
 
-    REQUIRE(prev.at("A").size() == 0);
+    REQUIRE(prev.at(0).size() == 0);
 }
 
 TEST_CASE("CountObservations produces correct results", "[CountObservations]"){
-    REQUIRE(merged_edge_obs.at({"A", "B"}) == DART::ObsRecord{5, 0});
-    REQUIRE(merged_edge_obs.at({"B", "C"}) == DART::ObsRecord{3, 0});
-    REQUIRE(merged_edge_obs.at({"B", "D"}) == DART::ObsRecord{3, 0});
-    REQUIRE(merged_edge_obs.at({"D", "E"}) == DART::ObsRecord{2, 0});
-    REQUIRE(merged_edge_obs.at({"C", "E"}) == DART::ObsRecord{2, 0});
-    REQUIRE(merged_edge_obs.at({"E", "F"}) == DART::ObsRecord{1, 0});
+    REQUIRE(merged_edge_obs.at({0, 1}) == DART::ObsRecord{5, 0});
+    REQUIRE(merged_edge_obs.at({1, 2}) == DART::ObsRecord{3, 0});
+    REQUIRE(merged_edge_obs.at({1, 3}) == DART::ObsRecord{3, 0});
+    REQUIRE(merged_edge_obs.at({3, 4}) == DART::ObsRecord{2, 0});
+    REQUIRE(merged_edge_obs.at({2, 4}) == DART::ObsRecord{2, 0});
+    REQUIRE(merged_edge_obs.at({4, 5}) == DART::ObsRecord{1, 0});
 }
 
 TEST_CASE("CountObservationsMM produces correct results", "[CountObservationsMM]"){
-    REQUIRE(merged_edge_obs_mm.at({"A", "B"}) == DART::ObsRecordMM{{5, 5}, {0, 0}});
-    REQUIRE(merged_edge_obs_mm.at({"B", "C"}) == DART::ObsRecordMM{{3, 3}, {0, 0}});
-    REQUIRE(merged_edge_obs_mm.at({"B", "D"}) == DART::ObsRecordMM{{3, 3}, {0, 0}});
-    REQUIRE(merged_edge_obs_mm.at({"D", "E"}) == DART::ObsRecordMM{{2, 2}, {0, 0}});
-    REQUIRE(merged_edge_obs_mm.at({"C", "E"}) == DART::ObsRecordMM{{2, 2}, {0, 0}});
-    REQUIRE(merged_edge_obs_mm.at({"E", "F"}) == DART::ObsRecordMM{{1, 1}, {0, 0}});
+    REQUIRE(merged_edge_obs_mm.at({0, 1}) == DART::ObsRecordMM{{5, 5}, {0, 0}});
+    REQUIRE(merged_edge_obs_mm.at({1, 2}) == DART::ObsRecordMM{{3, 3}, {0, 0}});
+    REQUIRE(merged_edge_obs_mm.at({1, 3}) == DART::ObsRecordMM{{3, 3}, {0, 0}});
+    REQUIRE(merged_edge_obs_mm.at({3, 4}) == DART::ObsRecordMM{{2, 2}, {0, 0}});
+    REQUIRE(merged_edge_obs_mm.at({2, 4}) == DART::ObsRecordMM{{2, 2}, {0, 0}});
+    REQUIRE(merged_edge_obs_mm.at({4, 5}) == DART::ObsRecordMM{{1, 1}, {0, 0}});
 }
 
 TEST_CASE("BFSCentrality counts paths correctly", "[BFSCentrality]"){
@@ -319,58 +345,58 @@ TEST_CASE("BFSCentrality counts paths correctly", "[BFSCentrality]"){
      * A -- B -<      > -- E -- F
      *           D --
      */
-    topo.AddNode("A");
-    topo.AddNode("B");
-    topo.AddNode("C");
-    topo.AddNode("D");
-    topo.AddNode("E");
-    topo.AddNode("F");
-    topo.AddEdge("A", "B");
-    topo.AddEdge("B", "C");
-    topo.AddEdge("B", "D");
-    topo.AddEdge("C", "E");
-    topo.AddEdge("D", "E");
-    topo.AddEdge("E", "F");
-    std::unordered_map<std::string, int> paths_to{};
+    topo.AddNode(0);
+    topo.AddNode(1);
+    topo.AddNode(2);
+    topo.AddNode(3);
+    topo.AddNode(4);
+    topo.AddNode(5);
+    topo.AddEdge(0, 1);
+    topo.AddEdge(1, 2);
+    topo.AddEdge(1, 3);
+    topo.AddEdge(2, 4);
+    topo.AddEdge(3, 4);
+    topo.AddEdge(4, 5);
+    std::unordered_map<uint32_t, int> paths_to{};
     DART::DAG dag{};
     DART::BFSCentrality(
         topo,
-        "A",
+        0,
         paths_to,
         dag
     );
-    REQUIRE(paths_to.at("A") == 1);
-    REQUIRE(paths_to.at("B") == 1);
-    REQUIRE(paths_to.at("C") == 1);
-    REQUIRE(paths_to.at("D") == 1);
-    REQUIRE(paths_to.at("E") == 2);
-    REQUIRE(paths_to.at("F") == 2);
+    REQUIRE(paths_to.at(0) == 1);
+    REQUIRE(paths_to.at(1) == 1);
+    REQUIRE(paths_to.at(2) == 1);
+    REQUIRE(paths_to.at(3) == 1);
+    REQUIRE(paths_to.at(4) == 2);
+    REQUIRE(paths_to.at(5) == 2);
 }
 
 TEST_CASE("TravCentr produces the correct centrality", "[TravCentr]"){
 //{'A': 5.0, 'B': 9.5, 'C': 7.0, 'D': 7.0, 'E': 9.5, 'F': 5.0}
     REQUIRE_THAT(
-        centrality.at("A"),
+        centrality.at(0),
         Catch::Matchers::WithinAbs(5.0, TEST_EPS)
     );
     REQUIRE_THAT(
-        centrality.at("B"),
+        centrality.at(1),
         Catch::Matchers::WithinAbs(9.5, TEST_EPS)
     );
     REQUIRE_THAT(
-        centrality.at("C"),
+        centrality.at(2),
         Catch::Matchers::WithinAbs(7.0, TEST_EPS)
     );
     REQUIRE_THAT(
-        centrality.at("D"),
+        centrality.at(3),
         Catch::Matchers::WithinAbs(7.0, TEST_EPS)
     );
     REQUIRE_THAT(
-        centrality.at("E"),
+        centrality.at(4),
         Catch::Matchers::WithinAbs(9.5, TEST_EPS)
     );
     REQUIRE_THAT(
-        centrality.at("F"),
+        centrality.at(5),
         Catch::Matchers::WithinAbs(5.0, TEST_EPS)
     );
 }
@@ -378,16 +404,16 @@ TEST_CASE("TravCentr produces the correct centrality", "[TravCentr]"){
 TEST_CASE("NodeTable behaves correctly", "[NodeTable]"){
     DART::NodeTable NTable{};
     std::vector<std::string> Nodes{"A", "B", "C", "D", "E"};
-    std::expected<bool, DART::NtError> InsertOk;
+    std::optional<DART::Error> InsertErr;
     for(const auto& NodeName : Nodes){
-        InsertOk = NTable.Insert(NodeName);
-        REQUIRE(InsertOk.has_value());
+        InsertErr = NTable.Insert(NodeName);
+        REQUIRE(!InsertErr.has_value());
     }
 
     SECTION("inserting duplicates results in the expected error"){
-        InsertOk = NTable.Insert("A");
-        REQUIRE(!InsertOk.has_value());
-        REQUIRE(InsertOk.error() == DART::NtError::DUPLICATE);
+        InsertErr = NTable.Insert("A");
+        REQUIRE(InsertErr.has_value());
+        REQUIRE(InsertErr.value().EType == DART::ErrorType::NODETABLE);
     }
 
     SECTION("state is correct before lock"){
@@ -396,15 +422,15 @@ TEST_CASE("NodeTable behaves correctly", "[NodeTable]"){
         auto LookupIdOk   = NTable.LookupById(0);
         auto LookupNameOk = NTable.LookupByName("A");
         REQUIRE(!LookupIdOk.has_value());
-        REQUIRE(LookupIdOk.error() == DART::NtError::UNLOCKED);
+        REQUIRE(LookupIdOk.error().EType == DART::ErrorType::NODETABLE);
         REQUIRE(!LookupNameOk.has_value());
-        REQUIRE(LookupNameOk.error() == DART::NtError::UNLOCKED);
+        REQUIRE(LookupNameOk.error().EType == DART::ErrorType::NODETABLE);
     }
 
     SECTION("state is correct after lock"){
         //can lock and is now sorted
         auto LockOk = NTable.Lock();
-        REQUIRE(LockOk.has_value());
+        REQUIRE(!LockOk.has_value());
         auto Names = NTable.ViewNodeNames();
         REQUIRE(Names.size() == Nodes.size());
         REQUIRE(std::ranges::is_sorted(Names));
@@ -429,19 +455,19 @@ TEST_CASE("NodeTable behaves correctly", "[NodeTable]"){
         auto LookupNameOk = NTable.LookupByName("F");
         auto LookupIdOk   = NTable.LookupById(5);
         REQUIRE(!LookupNameOk.has_value());
-        REQUIRE(LookupNameOk.error() == DART::NtError::MISSING);
+        REQUIRE(LookupNameOk.error().EType == DART::ErrorType::NODETABLE);
         REQUIRE(!LookupIdOk.has_value());
-        REQUIRE(LookupIdOk.error() == DART::NtError::MISSING);
+        REQUIRE(LookupIdOk.error().EType == DART::ErrorType::NODETABLE);
 
         //cant insert after lock
-        InsertOk = NTable.Insert("F");
-        REQUIRE(!InsertOk.has_value());
-        REQUIRE(InsertOk.error() == DART::NtError::LOCKED);
+        auto InsertErr = NTable.Insert("F");
+        REQUIRE(InsertErr.has_value());
+        REQUIRE(InsertErr.value().EType == DART::ErrorType::NODETABLE);
 
         // cant relock
-        LockOk = NTable.Lock();
-        REQUIRE(!LockOk.has_value());
-        REQUIRE(LockOk.error() == DART::NtError::LOCKED);
+        auto LockErr = NTable.Lock();
+        REQUIRE(LockErr.has_value());
+        REQUIRE(LockErr.value().EType == DART::ErrorType::NODETABLE);
 
     }
 }

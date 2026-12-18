@@ -32,8 +32,8 @@ bool DART::Network::HasEdge(uint32_t NodeAId,
     //The network class represents an undirected network,
     //so we should never reach this point if node A is a neighbor of node B
     //but node B is not a neighbor of node A
-    assert(NodeSetContains(GetNeighbors(NodeAName), NodeBName) ==
-            NodeSetContains(GetNeighbors(NodeBName), NodeAName));
+    assert(NodeSetContains(ViewNeighbors(NodeAId), NodeBId) ==
+            NodeSetContains(ViewNeighbors(NodeBId), NodeAId));
 
     DART::NodeSet Neighbors = ViewNeighbors(NodeAId);
     if(!NodeSetContains(Neighbors, NodeBId)){
@@ -98,49 +98,54 @@ const DART::NodeSet& DART::Network::ViewNeighbors(uint32_t NodeId) const {
 const std::vector<std::string>& DART::NodeTable::ViewNodeNames() const {
     return m_NodeNames;
 }
-std::expected<uint32_t, DART::NtError> DART::NodeTable::LookupByName(
+std::expected<uint32_t, DART::Error> DART::NodeTable::LookupByName(
     const std::string& NodeName) const {
     if(!m_Locked){
-        return std::unexpected(DART::NtError::UNLOCKED);
+        DART::Error Err{DART::ErrorType::NODETABLE, "tried to lookup before lock"};
+        return std::unexpected(Err);
     }
     if(m_NameToId.find(NodeName) == m_NameToId.end()){
-        return std::unexpected(DART::NtError::MISSING);
+        DART::Error Err{DART::ErrorType::NODETABLE, "tried to lookup missing node"};
+        return std::unexpected(Err);
     }
     return m_NameToId.at(NodeName);
 }
-std::expected<std::string, DART::NtError> DART::NodeTable::LookupById(
+std::expected<std::string, DART::Error> DART::NodeTable::LookupById(
     uint32_t Id) const {
     if(!m_Locked){
-        return std::unexpected(DART::NtError::UNLOCKED);
+        DART::Error Err{DART::ErrorType::NODETABLE, "tried to lookup before lock"};
+        return std::unexpected(Err);
     }
     if(m_NodeNames.size() <= Id){
-        return std::unexpected(DART::NtError::MISSING);
+        DART::Error Err{DART::ErrorType::NODETABLE, "tried to lookup missing node"};
+        return std::unexpected(Err);
     }
     return m_NodeNames[Id];
 }
-std::expected<bool, DART::NtError> DART::NodeTable::Insert(const std::string& NodeName){
+std::optional<DART::Error> DART::NodeTable::Insert(const std::string& NodeName){
     if(m_Locked){
-        return std::unexpected(DART::NtError::LOCKED);
+        DART::Error Err{DART::ErrorType::NODETABLE, "tried to insert into locked node table"};
+        return Err;
     }
     if(m_NameToId.find(NodeName) != m_NameToId.end()){
-        return std::unexpected(DART::NtError::DUPLICATE);
+        DART::Error Err{DART::ErrorType::NODETABLE, "tried to insert duplicate node"};
+        return Err;
     }
     m_NodeNames.push_back(NodeName);
     m_NameToId.insert({NodeName, 0});
-    return true;
+    return {};
 }
-std::expected<bool, DART::NtError> DART::NodeTable::Lock(){
+std::optional<DART::Error> DART::NodeTable::Lock(){
     if(m_Locked){
-        return std::unexpected(DART::NtError::LOCKED);
+        DART::Error Err{DART::ErrorType::NODETABLE, "tried double lock"};
+        return Err;
     }
-
     std::ranges::sort(m_NodeNames);
     for(const auto& [Idx, Name] : std::ranges::views::enumerate(m_NodeNames)){
         m_NameToId[Name] = Idx;
     }
 
     m_Locked = true;
-    return m_Locked;
+    return {};
 }
-
 // end   NodeTable functions

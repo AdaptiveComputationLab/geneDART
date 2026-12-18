@@ -190,36 +190,40 @@ void CheckExprValid(
     }
 }
 
-ModeToExprMap  ReadExpr(
+std::expected<ModeToExprData, DART::Error> ParseExpr(
         uint64_t ModeCount,
-        const std::string& Input,
+        const DART::NodeTable& Nodes,
+        const std::vector<DART::CSVRecord>& ExprRecs,
         const std::string& PhenotypeName,
         const std::unordered_map<std::string,SampleInfo>& SampleDefs){
-    ModeToExprMap Result;
+    ModeToExprData Result{};
     for(uint64_t mi = 0; mi < ModeCount; mi++){
-        Result[mi] = DART::ExprMap();
+        Result[mi] = DART::ExprData{};
+        for(auto ni = 0; ni < Nodes.ViewNodeNames().size(); ni++){
+            Result.at(mi).push_back(std::vector<double>{});
+        }
+    }
+    
+    auto Err = DART::ValidateExprRecs(ExprRecs);
+    if(Err.has_value()){
+        return std::unexpected(Err.value());
     }
 
-    auto Recs = DART::ReadCSV(Input);
-    CheckExprValid(Recs, SampleDefs);
-    auto HeaderMap = GetHeaderMap(Recs[0]);
-    for(const auto& Rec:Recs|std::views::drop(1)){
-        if(Rec.size() == 0) throw std::runtime_error("empty expression vec");
-        auto NodeName = Rec[0];
+    auto HeaderMap = GetHeaderMap(ExprRecs[0]);
+    auto NodeIdx = HeaderMap["node"];
+    for(const auto& Rec : ExprRecs | std::views::drop(1)){
+        auto NodeName = Rec[NodeIdx];
         for(const auto& [SName,SInfo]:SampleDefs){
             if(SInfo.PhenotypeName != PhenotypeName) continue;
             size_t idx = HeaderMap[SName];
-            if(idx >= Rec.size()){
-                throw std::runtime_error(
-                    "malformed expression csv"
-                );
-            }
             auto ExprVal = std::stof(Rec[idx]);
             auto ModeIdx = SInfo.ModeIdx;
-            if(!Result.at(ModeIdx).contains(NodeName)){
-                Result.at(ModeIdx).insert({NodeName, {}});
+            auto Ok = Nodes.LookupByName(NodeName);
+            if(!Ok.has_value()){
+                return std::unexpected(Ok.error());
             }
-            Result.at(ModeIdx).at(NodeName).push_back(ExprVal);
+            auto NodeIdx = Ok.value();
+            Result.at(ModeIdx)[NodeIdx].push_back(ExprVal);
         }
     }
     return Result;

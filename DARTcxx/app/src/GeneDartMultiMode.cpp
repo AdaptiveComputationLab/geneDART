@@ -1,10 +1,11 @@
 #include <upcxx/upcxx.hpp>
-#include <filesystem>
 #include <thread>
 #include <ranges>
+#include <print>
 
 #include "MultiModeApp.hpp"
 #include "options.hpp"
+#include "data.hpp"
 
 /**
  * compile time handling of gprof so we generate profile information
@@ -19,37 +20,8 @@
     extern char __etext;
 #endif
 
-//TODO move helpers
 void DisplayProgress(double Pct){
     std::cout << "[PROGRESS]: " << Pct << std::endl;
-}
-bool FileExists(const std::string& filepath){
-    std::ifstream f(filepath.c_str());
-    return f.good();
-}
-DART::DAG ReadCachedDAG(std::string FName){
-    const std::string DAGFormatError = \
-        "DAG file requires the header \"nodeA,nodeB\" and at least one edge";
-    DART::DAG InputDAG;
-    std::vector<DART::CSVRecord> Records = DART::ReadCSV(FName);
-    if(Records.size() <= 1)
-        throw std::invalid_argument(DAGFormatError);
-    if(Records[0].size() != 2)
-        throw std::invalid_argument(DAGFormatError);
-    if(Records[0][0] != "nodeA" ||
-            Records[0][1] != "nodeB")
-        throw std::invalid_argument(DAGFormatError);
-
-    for(const auto& Record : Records){
-        std::string NodeA = Record[0];
-        std::string NodeB = Record[1];
-        if(InputDAG.find(NodeA) == InputDAG.end())
-            InputDAG.insert({NodeA, std::unordered_set<std::string>()});
-        if(InputDAG.find(NodeB) == InputDAG.end())
-            InputDAG.insert({NodeB, std::unordered_set<std::string>()});
-        InputDAG.at(NodeA).insert(NodeB);
-    }
-    return InputDAG;
 }
 void WriteSampleInput(
         const std::string Prefix,
@@ -131,7 +103,7 @@ std::vector<SampleMM> RunSampler(
         } else {
             //Other ranks will yield so the OS can schedule the sampler
             auto BarrierFuture = upcxx::barrier_async();
-            while(!BarrierFuture.ready()){
+            while(!BarrierFuture.is_ready()){
                 upcxx::progress();
                 std::this_thread::sleep_for(std::chrono::seconds(1));
             }
@@ -200,9 +172,10 @@ double CalcQMM(const SampleMM& Sample, const DART::ObsRecordMM Rec){
     return Numerator / Denominator;
 }
 
-void WriteEdgeProbs(
+std::optional<DART::Error> WriteEdgeProbs(
         const DART::AsyncMap<DART::Edge,DART::ObsRecordMM>& EdgeObs,
         const std::vector<SampleMM>& Samples,
+        const DART::NodeTable& NTable,
         const std::string OutputPath){
     Log1("Writing edge probs");
     using DistObjString = upcxx::dist_object<std::string>;
@@ -211,8 +184,20 @@ void WriteEdgeProbs(
     std::cout << "[INFO]: Rank " << upcxx::rank_me() << " has " << LocalMap.size() << " edge keys" << std::endl;
     std::ostringstream oss;
     for(const auto& [EdgeK, ORecord] : LocalMap){
-        oss << EdgeK.NodeA << ",";
-        oss << EdgeK.NodeB;
+
+        auto Ok = NTable.LookupById(EdgeK.NodeAId);
+        if(!Ok){
+            return Ok.error();
+        }
+        auto NodeA = Ok.value();
+        Ok = NTable.LookupById(EdgeK.NodeBId);
+        if(!Ok){
+            return Ok.error();
+        }
+        auto NodeB = Ok.value();
+
+        oss << NodeA << ",";
+        oss << NodeB;
         for(const auto& Sample : Samples){
             double Q = CalcQMM(Sample,ORecord);
             oss << "," << std::fixed << std::setprecision(10) << Q;
@@ -257,8 +242,25 @@ void WriteEdgeProbs(
         DART::WriteString(OutputString, OutputPath);
     }
     upcxx::barrier();
+    return {};
 }
 
+void Die(DART::Error Err){
+    std::string tag = "[UNKNOWN]";
+    switch (Err.EType) {
+        case DART::ErrorType::DATA:
+            tag = "[DATA]";
+            break;
+        case DART::ErrorType::NODETABLE:
+            tag = "[NODETABLE]";
+            break;
+        default:
+            break;
+    }
+    std::println(stderr, "exiting due to {} error", tag);
+    std::println(stderr, "error msg: {}", Err.Msg);
+    std::exit(1);
+}
 
 int main(int argc, char** argv){
     upcxx::init();
@@ -275,6 +277,14 @@ int main(int argc, char** argv){
 
     Options Opt = GetOptions(argc, argv);
     
+    auto ExprRecs = DART::ReadCSV(Opt.GetString("Expression"));
+    auto NetRecs  = DART::ReadCSV(Opt.GetString("network"));
+    auto Ok = DART::BuildNodeTable(ExprRecs, NetRecs);
+    if(!Ok.has_value()){
+        Die(Ok.error());
+    }
+    auto NTable = Ok.value();
+
     Log1("reading sample definitions from " +
             Opt.GetString("SampleDefinitions"));
 
@@ -282,35 +292,42 @@ int main(int argc, char** argv){
         Opt.GetString("SampleDefinitions")
     );
 
-    auto ExprDataA = ReadExpr(
+    auto ExprOk = ParseExpr(
             Opt.GetInt("ModeCount"),
-            Opt.GetString("Expression"),
+            NTable,
+            ExprRecs,
             Opt.GetString("PhenoA"),
             SampleDefs
     );
-    auto ExprDataB = ReadExpr(
-            Opt.GetInt("ModeCount"),
-            Opt.GetString("Expression"),
-            Opt.GetString("PhenoB"),
-            SampleDefs
+    if(!ExprOk.has_value()){
+        Die(ExprOk.error());
+    }
+    auto ExprDataA = ExprOk.value();
+    ExprOk = ParseExpr(
+        Opt.GetInt("ModeCount"),
+        NTable,
+        ExprRecs,
+        Opt.GetString("PhenoB"),
+        SampleDefs
     );
+    if(!ExprOk.has_value()){
+        Die(ExprOk.error());
+    }
+    auto ExprDataB = ExprOk.value();
 
     using ModeToDeltasMap = std::unordered_map<uint64_t,
           std::unordered_map<DART::Edge, float>>;
-    std::vector<std::string> NodeVector = ReadNodeVector(
-        Opt.GetString("Expression")
-    );
-    std::vector<std::string> LocalSources;
+    std::vector<uint32_t> LocalSources;
 
     ModeToDeltasMap ModeToDeltas;
     for(uint64_t mi = 0; mi < Opt.GetInt("ModeCount"); mi++){
         Log1("computing deltas for mode " + std::to_string(mi));
         ModeToDeltas[mi] = DART::ComputeDeltas(
-                ExprDataA.at(mi),
-                ExprDataB.at(mi),
-                NodeVector,
-                LocalSources,
-                true
+            ExprDataA.at(mi),
+            ExprDataB.at(mi),
+            NTable,
+            LocalSources,
+            true
         );
     }
 
@@ -325,7 +342,14 @@ int main(int argc, char** argv){
     Log1(
         "reading network data from " + Opt.GetString("network")
     );
-    auto Net = DART::ReadNetworkFile(Opt.GetString("network"));
+    auto NetOk = DART::ParseNetwork(
+        NetRecs,
+        NTable
+    );
+    if(!NetOk.has_value()){
+        Die(NetOk.error());
+    }
+    auto Net = NetOk.value();
 
     auto BuffSize = static_cast<size_t>(Opt.GetInt("BuffSize"));
     using EdgeBuffInc = DART::BufferedIncrementer<DART::Edge, DART::ObsRecordMM>;
@@ -342,18 +366,8 @@ int main(int argc, char** argv){
         NextTask++;
 
         DART::DAG PrevDAG;
-        if(Opt.GetString("DAGdir") != ""){
-            std::string DAGPath = Opt.GetString("DAGdir") + "/DAG_" + Source + ".csv";
-            if(FileExists(DAGPath)){
-                PrevDAG = ReadCachedDAG(DAGPath);
-            } else {
-                if(!Net.HasNode(Source)) continue;
-                PrevDAG = DART::BFS(Net, Source);
-            }
-        } else {
-            if(!Net.HasNode(Source)) continue;
-            PrevDAG = DART::BFS(Net, Source);
-        }
+        if(!Net.HasNode(Source)) continue;
+        PrevDAG = DART::BFS(Net, Source);
 
         for(const auto& [Target, PrevList] : PrevDAG){
             if(Target == Source) continue;
@@ -434,11 +448,15 @@ int main(int argc, char** argv){
             Prefix
     );
 
-    WriteEdgeProbs(
+    auto ErrWrite = WriteEdgeProbs(
         EdgeObs,
         Samples,
+        NTable,
         Opt.GetString("EdgeOutPath")
     );
+    if(ErrWrite.has_value()){
+        Die(ErrWrite.value());
+    }
 
     //cleanup
     if(upcxx::rank_me() == 0){

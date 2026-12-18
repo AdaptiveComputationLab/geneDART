@@ -3,7 +3,7 @@
 #include "options.hpp"
 #include "data.hpp"
 
-using ModeToExprMap = std::unordered_map<uint64_t, DART::ExprMap>;
+using ModeToExprData = std::unordered_map<uint64_t, DART::ExprData>;
 
 Options GetOptions(const int& argc, char** argv);
 void Log(const std::string& msg);
@@ -23,11 +23,12 @@ DART::CsvElem SampleElemFromRec(const DART::CSVRecord& Rec,
 std::unordered_map<std::string, size_t> GetHeaderMap(DART::CSVRecord Header);
 std::unordered_map<std::string,SampleInfo> ReadSampleDefs(std::string Input);
 
-ModeToExprMap  ReadExpr(
-        uint64_t ModeCount,
-        const std::string& Input,
-        const std::string& PhenotypeName,
-        const std::unordered_map<std::string,SampleInfo>& SampleDefs
+std::expected<ModeToExprData, DART::Error> ParseExpr(
+    uint64_t ModeCount,
+    const DART::NodeTable& Nodes,
+    const std::vector<DART::CSVRecord>& ExprRecs,
+    const std::string& PhenotypeName,
+    const std::unordered_map<std::string,SampleInfo>& SampleDefs
 );
 
 std::vector<std::string> ReadNodeVector(const std::string& Input);

@@ -25,27 +25,6 @@ target_link_libraries(dart-core
     "${UPCXX_LIBRARIES}"
 )
 
-add_executable(geneDART
-    app/src/gdApp.cpp
-    app/src/geneDART.cpp
-    app/src/data.cpp
-    app/src/options.cpp
-)
-target_link_libraries(geneDART
-    PRIVATE
-    "${UPCXX_LIBARIES}"
-    dart-core)
-
-add_executable(cacheDAGs
-    app/src/cacheDAGs.cpp
-    app/src/data.cpp
-    app/src/options.cpp
-)
-target_link_libraries(cacheDAGs
-    PRIVATE
-    "${UPCXX_LIBARIES}"
-    dart-core)
-
 add_executable(geneDART-mm
     app/src/GeneDartMultiMode.cpp
     app/src/MultiModeApp.cpp
